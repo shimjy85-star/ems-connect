@@ -424,7 +424,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     const nextProfiles = (profileResult.data ?? []) as ApprovalProfile[]
     const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
     setApproved(nextProfiles.filter(p => p.hospital_id).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
-    setProfiles(nextProfiles.filter(p => !p.hospital_id))
+    setProfiles(nextProfiles.filter(p => !p.hospital_id && p.is_active))
     setHospitalNames(Object.fromEntries(nextHospitals.map(h => [h.id,h.name])))
     setHospitals((hospitalResult.data ?? []).filter(h => h.is_active))
     setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
@@ -441,6 +441,28 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
       window.setTimeout(() => setCopiedProfileId(''), 1800)
     } catch {
       setError('UID를 복사하지 못했습니다. 브라우저에서 클립보드 권한을 확인해 주세요.')
+    }
+  }
+
+  const cancelApproval = async (profile: ApprovalProfile) => {
+    if (!supabase || busyId || !profile.hospital_id) return
+    if (!window.confirm(`${profile.full_name || '이 회원'}의 가입 승인을 취소할까요? 병원 이용이 중지됩니다.`)) return
+    setBusyId(profile.id)
+    setError('')
+    setNotice('')
+    try {
+      const { data, error } = await supabase.from('profiles')
+        .update({ hospital_id: null, approved_at: null, role: 'hospital_staff', is_active: false })
+        .eq('id', profile.id).eq('hospital_id', profile.hospital_id).eq('role', profile.role)
+        .select('id').maybeSingle()
+      if (error || !data) throw new Error()
+      setApproved(current => current.filter(member => member.id !== profile.id))
+      setNotice('가입 승인을 취소했습니다.')
+      await loadApprovals(false)
+    } catch {
+      setError('가입 승인을 취소하지 못했습니다. 새로고침 후 다시 시도해 주세요.')
+    } finally {
+      setBusyId('')
     }
   }
 
@@ -487,7 +509,8 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
                 <strong>{p.full_name || '이름 미등록'}</strong>
                 <span>{hospitalNames[p.hospital_id!] || '병원 정보 없음'} · {p.role === 'hospital_admin' ? '병원 관리자' : '병원 담당자'}</span>
                 <span>{p.approved_at ? '승인 일시 ' + new Date(p.approved_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기존 회원 · 승인 일시 미기록'}</span>
-              </div></article>)}
+              </div><button type="button" className="form-cancel-button" style={{ marginInlineStart: 'auto', justifySelf: 'end' }}
+                disabled={Boolean(busyId)} onClick={() => void cancelApproval(p)}>가입취소</button></article>)}
             </div> : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>가입이 접수되면 여기에 표시됩니다.</span></div>
             : <>
               {hospitals.length === 0 && <div className="form-info-banner"><span className="connection-indicator" /><span>활성 병원이 없습니다. 병원 정보를 먼저 등록해야 신청을 승인할 수 있습니다.</span></div>}
