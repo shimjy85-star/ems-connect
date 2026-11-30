@@ -1,2 +1,5 @@
+[auth.email]
+enable_confirmations = false
+
 [functions.dispatch-push]
 verify_jwt = false
