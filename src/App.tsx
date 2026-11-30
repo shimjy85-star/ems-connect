@@ -213,7 +213,7 @@ function LoginScreen({
         </a>
         <p className="eyebrow">SECURE OPERATIONS PORTAL</p>
         <h1>{isSignUp ? '가입 신청' : '로그인'}</h1>
-        <p className="login-description">{isSignUp ? '이메일 확인 후 관리자가 병원과 권한을 연결합니다.' : '등록된 EMS CONNECT 계정으로 로그인하세요.'}</p>
+        <p className="login-description">{isSignUp ? '가입 신청 후 관리자가 소속 병원과 권한을 지정하면 이용할 수 있습니다.' : '등록된 EMS CONNECT 계정으로 로그인하세요.'}</p>
         <form className="login-form" onSubmit={isSignUp ? onSignUp : onSubmit}>
           {isSignUp && <>
             <label htmlFor="signup-full-name">이름</label>
@@ -368,7 +368,7 @@ function AccountGate({
   }, [onRefresh])
 
   const copy = state === 'pending'
-    ? { title: '관리자 승인을 기다리고 있습니다', detail: '이메일 확인은 완료되었습니다. 관리자가 소속 병원과 권한을 지정하면 EMS CONNECT를 사용할 수 있습니다. 승인되면 이 화면이 자동으로 바뀝니다.' }
+    ? { title: '관리자 승인을 기다리고 있습니다', detail: '가입 신청이 접수되었습니다. 관리자가 소속 병원과 권한을 지정하면 EMS CONNECT를 사용할 수 있습니다. 승인되면 이 화면이 자동으로 바뀝니다.' }
     : state === 'inactive'
       ? { title: '계정이 비활성 상태입니다', detail: '플랫폼 관리자에게 계정 상태를 확인해 주세요.' }
       : { title: '계정 프로필을 확인할 수 없습니다', detail: 'Supabase 인증 계정에 연결된 profiles 항목이 없습니다. 관리자에게 문의해 주세요.' }
