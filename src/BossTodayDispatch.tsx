@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { koreaDay, tripDayBounds } from './lib/tripDates'
+import { ExternalDriverSms } from './ExternalDriverSms'
 
 type DispatchRow = {
   id: string; hospital_id: string; scheduled_at: string; requested_note: string | null;
@@ -20,6 +21,7 @@ export function BossTodayDispatch({ hospitals, refreshToken }: { hospitals: Reco
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const [sms, setSms] = useState<{ reservationId: string | null } | null>(null)
   useEffect(() => {
     const client = supabase
     if (!client) return
@@ -57,6 +59,8 @@ export function BossTodayDispatch({ hospitals, refreshToken }: { hospitals: Reco
     <header className="boss-toolbar"><h2 id="boss-today-title">금일 배차 내역</h2><button type="button" onClick={() => setRefresh(v => v + 1)}>내역 새로고침</button></header>
     <p className="boss-updated">{day} · 오늘 운행 예정인 9090·타차량 배차 {rows.length}건<br />출발시각이 늦은 순서로 표시합니다.</p>
     {error && <p className="boss-error" role="alert">{error}</p>}
+    <button type="button" onClick={() => setSms({ reservationId: null })}>외부 기사 관리</button>
+    {sms && <ExternalDriverSms key={sms.reservationId || 'manage'} reservationId={sms.reservationId} hospitals={hospitals} onClose={() => setSms(null)} />}
     {loading ? <p>배차 내역을 불러오는 중입니다…</p> : <div className="boss-dispatch-columns">{[
       { key: '9090', title: '9090 배차', items: rows.filter(r => r.status !== 'external_dispatch') },
       { key: 'external', title: '타차량 배차', items: rows.filter(r => r.status === 'external_dispatch') },
@@ -70,6 +74,7 @@ export function BossTodayDispatch({ hospitals, refreshToken }: { hospitals: Reco
         <p className="boss-history-hospital">{hospitals[r.hospital_id] || r.departure_address}</p>
         <dl><dt>출발</dt><dd>{r.departure_address}</dd><dt>도착</dt><dd>{r.destination_address}</dd></dl>
         <details><summary>요청사항 보기</summary><p className="boss-notes">{r.requested_note || '추가 요청 없음'}</p><small>예약번호 #{r.id.slice(0,8).toUpperCase()}</small></details>
+        {r.status === 'external_dispatch' && <button type="button" className="boss-sms-button" onClick={() => setSms({ reservationId: r.id })}>문자 전송</button>}
       </article>
     </li>)}</ol></section>)}</div>}
   </section>
