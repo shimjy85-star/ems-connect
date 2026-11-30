@@ -19,6 +19,17 @@
 @media(max-width:420px){ .boss-header h1{font-size:30px}.boss-header button{font-size:17px}.boss-card{padding:18px}.boss-time{font-size:23px} }
 .boss-dispatch-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .boss-dispatch-column { min-width: 0; }
+.boss-sms-panel { margin: 18px 0; padding: 18px; background: #fff; border: 2px solid #876000; border-radius: 14px; overflow-wrap: anywhere; }
+.boss-sms-panel label { display: grid; gap: 6px; margin: 12px 0; font-weight: 700; }
+.boss-sms-panel input,.boss-sms-panel textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 12px; border: 1px solid #627e95; border-radius: 8px; font: inherit; }
+.boss-sms-panel textarea { font-size: 16px; line-height: 1.6; }
+.boss-sms-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.boss-driver-list { list-style: none; padding: 0; }
+.boss-driver-list li { border-top: 1px solid #c5d3df; padding: 16px 0; }
+.boss-driver-list p { margin: 4px 0; white-space: pre-wrap; font-size: 16px; }
+.boss-driver-form { padding: 14px; background: #f3f6fa; border-radius: 10px; }
+.boss-screen .boss-sms-button { width: 100%; min-height: 48px; font-size: 17px; background: #fff0cf; border-color: #876000; margin-top: 8px; padding: 10px 6px; }
+.boss-sms-link { display: block; text-align: center; padding: 16px; margin: 12px 0; background: #075eb3; border-radius: 12px; color: white; font-weight: 700; text-decoration: none; }
 .boss-column-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0; padding: 12px; border-radius: 10px; background: #dceafb; color: #174e7d; font-size: 22px; }
 .boss-column-title span { font-size: 16px; }
 .boss-dispatch-column-external .boss-column-title { background: #fff0cf; color: #604300; }
