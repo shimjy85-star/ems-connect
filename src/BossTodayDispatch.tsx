@@ -57,15 +57,20 @@ export function BossTodayDispatch({ hospitals, refreshToken }: { hospitals: Reco
     <header className="boss-toolbar"><h2 id="boss-today-title">금일 배차 내역</h2><button type="button" onClick={() => setRefresh(v => v + 1)}>내역 새로고침</button></header>
     <p className="boss-updated">{day} · 오늘 운행 예정인 9090·타차량 배차 {rows.length}건<br />출발시각이 늦은 순서로 표시합니다.</p>
     {error && <p className="boss-error" role="alert">{error}</p>}
-    {loading ? <p>배차 내역을 불러오는 중입니다…</p> : !rows.length && !error ? <p className="boss-message">오늘 운행 예정인 배차 내역이 없습니다.</p> : <ol className="boss-timeline">{rows.map((r,index) => <li key={r.id}>
-      {(index === 0 || clock(rows[index-1].scheduled_at).slice(0,2) !== clock(r.scheduled_at).slice(0,2)) && <h3 className="boss-hour">{clock(r.scheduled_at).slice(0,2)}시대</h3>}
+    {loading ? <p>배차 내역을 불러오는 중입니다…</p> : <div className="boss-dispatch-columns">{[
+      { key: '9090', title: '9090 배차', items: rows.filter(r => r.status !== 'external_dispatch') },
+      { key: 'external', title: '타차량 배차', items: rows.filter(r => r.status === 'external_dispatch') },
+    ].map(group => <section className={`boss-dispatch-column boss-dispatch-column-${group.key}`} key={group.key} aria-labelledby={`boss-dispatch-${group.key}`}>
+      <h3 id={`boss-dispatch-${group.key}`} className="boss-column-title">{group.title}<span>{group.items.length}건</span></h3>
+      {!group.items.length && !error && <p className="boss-column-empty">오늘 배차 내역이 없습니다.</p>}
+      <ol className="boss-timeline">{group.items.map(r => <li key={r.id}>
       <article className={`boss-history-card${r.status === 'external_dispatch' ? ' boss-history-external' : ''}`}>
         <div className="boss-history-top"><time dateTime={r.scheduled_at}>{clock(r.scheduled_at)}</time><strong className="boss-history-status">{stateLabel(r)}</strong></div>
         <h3>{r.requested_note?.match(/^환자명:\s*(.+)$/m)?.[1]?.trim() || '환자명 확인 필요'}</h3>
         <p className="boss-history-hospital">{hospitals[r.hospital_id] || r.departure_address}</p>
         <dl><dt>출발</dt><dd>{r.departure_address}</dd><dt>도착</dt><dd>{r.destination_address}</dd></dl>
-        <small>예약번호 #{r.id.slice(0,8).toUpperCase()}</small>
+        <details><summary>요청사항 보기</summary><p className="boss-notes">{r.requested_note || '추가 요청 없음'}</p><small>예약번호 #{r.id.slice(0,8).toUpperCase()}</small></details>
       </article>
-    </li>)}</ol>}
+    </li>)}</ol></section>)}</div>}
   </section>
 }
