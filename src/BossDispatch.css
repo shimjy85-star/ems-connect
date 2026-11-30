@@ -17,3 +17,26 @@
 .boss-app .login-screen { padding: 20px; }.boss-app .login-card { width: min(100%,520px); }.boss-app .login-card input { min-height: 58px; font-size: 20px; }.boss-app .login-card label,.boss-app .login-card p,.boss-app .login-mode-button { font-size: 18px; }.boss-app .login-submit { min-height: 64px; font-size: 22px; }
 .boss-today { margin-top: 40px; padding-top: 24px; border-top: 4px solid #627e95; }.boss-today h2 { font-size: 29px; margin: 0; }.boss-timeline { list-style: none; padding: 0; margin: 0; }.boss-hour { font-size: 23px; padding: 10px 14px; background: #dceafb; border-left: 5px solid #1c659e; margin: 24px 0 12px; }.boss-history-card { padding: 20px; border: 2px solid #aec6d9; border-left: 6px solid #1465a7; border-radius: 14px; background: white; margin: 12px 0; overflow-wrap: anywhere; }.boss-history-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }.boss-history-top time { font-size: 30px; font-weight: 800; color: #153a5b; }.boss-history-status { padding: 5px 10px; font-size: 19px; background: #e4f0ff; color: #174e7d; border-radius: 8px; }.boss-history-card h3 { font-size: 25px; margin: 12px 0 4px; }.boss-history-hospital { margin: 0; font-weight: 700; }.boss-history-card dl { display: grid; grid-template-columns: 48px minmax(0,1fr); gap: 8px; }.boss-history-card dt { font-weight: 700; }.boss-history-card dd { margin: 0; }.boss-history-card small { font-size: 16px; color: #4a6176; }.boss-history-external { border-left-color: #8b6500; }.boss-history-external .boss-history-status { background: #fff0cf; color: #604300; }
 @media(max-width:420px){ .boss-header h1{font-size:30px}.boss-header button{font-size:17px}.boss-card{padding:18px}.boss-time{font-size:23px} }
+.boss-dispatch-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.boss-dispatch-column { min-width: 0; }
+.boss-column-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0; padding: 12px; border-radius: 10px; background: #dceafb; color: #174e7d; font-size: 22px; }
+.boss-column-title span { font-size: 16px; }
+.boss-dispatch-column-external .boss-column-title { background: #fff0cf; color: #604300; }
+.boss-column-empty { padding: 16px 8px; font-size: 16px; color: #44596c; }
+.boss-dispatch-columns .boss-history-card { padding: 14px; font-size: 16px; }
+.boss-dispatch-columns .boss-history-top { gap: 6px; }
+.boss-dispatch-columns .boss-history-top time { font-size: 26px; }
+.boss-dispatch-columns .boss-history-status { font-size: 14px; padding: 3px 6px; }
+.boss-dispatch-columns .boss-history-card h3 { font-size: 20px; margin-top: 8px; }
+.boss-dispatch-columns .boss-history-card dl { grid-template-columns: 32px minmax(0, 1fr); gap: 6px; margin: 10px 0; }
+.boss-dispatch-columns summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
+.boss-dispatch-columns .boss-notes { font-size: 14px; }
+@media(max-width:480px) {
+  .boss-dispatch-columns { gap: 8px; }
+  .boss-column-title { padding: 10px 8px; font-size: 18px; }
+  .boss-dispatch-columns .boss-history-card { padding: 10px 8px; border-left-width: 4px; font-size: 14px; }
+  .boss-dispatch-columns .boss-history-card h3 { font-size: 18px; }
+  .boss-dispatch-columns .boss-history-top time { font-size: 23px; }
+  .boss-dispatch-columns .boss-history-card dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .boss-dispatch-columns .boss-history-card dd { margin-bottom: 6px; }
+}
