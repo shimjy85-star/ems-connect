@@ -1,3 +1,4 @@
+import { DriverGps, HospitalGps } from './TripGps'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import './App.css'
@@ -87,11 +88,13 @@ function TripButtons({ reservation: r, onChanged }: { reservation: ReservationRo
     try {
       const result = await supabase.rpc('advance_trip', { p_id: r.id, p_expected: phase, p_next: next })
       if (result.error) throw result.error
+      if (next === 'transporting') sessionStorage.setItem('gpsTrip', r.id)
+      if (next === 'completed') sessionStorage.removeItem('gpsTrip')
       onChanged()
     } catch (e) { setError(e instanceof Error ? e.message : '상태 변경에 실패했습니다. 새로고침 후 확인해 주세요.') }
     finally { setBusy(false) }
   }
-  return <div><TripProgress reservation={r} /><div className="trip-buttons">{(['moving', 'transporting', 'completed'] as const).map((value, i) => <button type="button" className="primary-button" key={value} disabled={busy || next !== value || !['confirmed', 'in_progress'].includes(r.status)} onClick={() => void advance()}>{busy && next === value ? '저장 중…' : ['이동중', '이송중', '완료'][i]}</button>)}</div>{error && <p role="alert">{error}</p>}</div>
+  return <div><TripProgress reservation={r} />{r.status === 'in_progress' && r.trip_phase === 'transporting' && <DriverGps key={r.id} id={r.id} />}<div className="trip-buttons">{(['moving', 'transporting', 'completed'] as const).map((value, i) => <button type="button" className="primary-button" key={value} disabled={busy || next !== value || !['confirmed', 'in_progress'].includes(r.status)} onClick={() => void advance()}>{busy && next === value ? '저장 중…' : ['이동중', '이송중', '완료'][i]}</button>)}</div>{error && <p role="alert">{error}</p>}</div>
 }
 
 function transportSummary(reservation: ReservationRow) {
@@ -847,7 +850,7 @@ function ReservationManagement({
             <tbody>
               {loading ? <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><strong>예약 목록을 불러오고 있습니다…</strong></div></td></tr>
                 : error ? <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><strong>{error}</strong><span>예약 조회 권한과 연결 상태를 확인해 주세요.</span></div></td></tr>
-                  : filteredReservations.length ? filteredReservations.map((reservation) => <tr className={`reservation-row${reservation.photo_uploaded_at ? ' reservation-has-photo' : ''}`} key={reservation.id}><td><span className="reservation-id">#{reservation.id.slice(0, 8).toUpperCase()}</span>{patientNameFromNote(reservation.requested_note) && <span className="reservation-patient-name">{patientNameFromNote(reservation.requested_note)}</span>}</td><td className="date-cell">{formatScheduledAt(reservation.scheduled_at)}</td><td className="address-cell">{reservation.departure_address}<details className="reservation-details"><summary>예약 상세 · 운행 상태 · 수정/취소</summary><TripProgress reservation={reservation} /><p>{transportSummary(reservation)}</p><p>{reservation.requested_note || '추가 정보가 없습니다.'}</p><ReservationChanges reservation={reservation} admin={profileRole === 'admin'} onChanged={onRefresh} /></details></td><td className="address-cell">{reservation.destination_address}</td><td><span className={`status-pill status-${reservation.status}`}>{statusLabels[reservation.status] ?? reservation.status}</span></td><td><TripPhoto id={reservation.id} photoAvailable={!!reservation.photo_uploaded_at} /></td>{profileRole === 'admin' && <td className="admin-action-cell"><DispatchActions reservation={reservation} onChanged={onRefresh} /></td>}</tr>)
+                  : filteredReservations.length ? filteredReservations.map((reservation) => <tr className={`reservation-row${reservation.photo_uploaded_at ? ' reservation-has-photo' : ''}`} key={reservation.id}><td><span className="reservation-id">#{reservation.id.slice(0, 8).toUpperCase()}</span>{patientNameFromNote(reservation.requested_note) && <span className="reservation-patient-name">{patientNameFromNote(reservation.requested_note)}</span>}</td><td className="date-cell">{formatScheduledAt(reservation.scheduled_at)}</td><td className="address-cell">{reservation.departure_address}<details className="reservation-details"><summary>예약 상세 · 운행 상태 · 수정/취소</summary><TripProgress reservation={reservation} /><p>{transportSummary(reservation)}</p><p>{reservation.requested_note || '추가 정보가 없습니다.'}</p><ReservationChanges reservation={reservation} admin={profileRole === 'admin'} onChanged={onRefresh} /></details></td><td className="address-cell">{reservation.destination_address}</td><td><span className={`status-pill status-${reservation.status}`}>{statusLabels[reservation.status] ?? reservation.status}</span>{profileRole !== 'admin' && reservation.status === 'in_progress' && reservation.trip_phase === 'transporting' && <HospitalGps key={reservation.id} id={reservation.id} />}</td><td><TripPhoto id={reservation.id} photoAvailable={!!reservation.photo_uploaded_at} /></td>{profileRole === 'admin' && <td className="admin-action-cell"><DispatchActions reservation={reservation} onChanged={onRefresh} /></td>}</tr>)
                     : <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><span className="table-empty-icon"><Icon name="calendar" size={20} /></span><strong>{searchText || statusFilter !== 'all' ? '검색 조건에 맞는 예약이 없습니다' : '접수된 예약이 없습니다'}</strong><span>예약 요청을 접수하면 이 목록에서 진행 상태를 확인할 수 있습니다.</span></div></td></tr>}
             </tbody>
           </table>
