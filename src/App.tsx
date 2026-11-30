@@ -222,7 +222,7 @@ function LoginScreen({
           <label htmlFor="login-email">이메일</label>
           <input id="login-email" type="email" autoComplete="email" value={email} onChange={(event) => onEmailChange(event.target.value)} placeholder="name@hospital.org" required />
           <label htmlFor="login-password">비밀번호</label>
-          <input id="login-password" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} minLength={8} value={password} onChange={(event) => onPasswordChange(event.target.value)} placeholder={isSignUp ? '8자 이상 입력하세요' : '비밀번호를 입력하세요'} required />
+          <input id="login-password" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} minLength={isSignUp ? 8 : undefined} value={password} onChange={(event) => onPasswordChange(event.target.value)} placeholder={isSignUp ? '8자 이상 입력하세요' : '비밀번호를 입력하세요'} required />
           {error && <p className="login-error" role="alert">{error}</p>}
           {notice && <p className="login-notice" role="status">{notice}</p>}
           <button className="primary-button login-submit" type="submit" disabled={busy}>{busy ? (isSignUp ? '가입 신청 중…' : '로그인 중…') : (isSignUp ? '가입 신청' : '로그인')}</button>
@@ -421,7 +421,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
     setProfiles(nextProfiles)
     setHospitals(nextHospitals)
-    setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? nextHospitals[0]?.id ?? ''])))
+    setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
     setSelectedRoles((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? 'hospital_staff'])))
     setLoading(false)
   }, [])
@@ -470,7 +470,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
       {error && <div className="form-error" role="alert">{error}</div>}
       <section className="panel reservation-management-panel approval-panel">
         {loading ? <div className="table-empty"><strong>가입 신청을 불러오고 있습니다…</strong></div>
-          : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>회원가입 후 이메일 확인을 마친 계정이 여기에 표시됩니다.</span></div>
+          : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>가입이 접수되면 여기에 표시됩니다.</span></div>
             : <>
               {hospitals.length === 0 && <div className="form-info-banner"><span className="connection-indicator" /><span>활성 병원이 없습니다. 병원 정보를 먼저 등록해야 신청을 승인할 수 있습니다.</span></div>}
               <div className="approval-list">
@@ -978,7 +978,7 @@ function App() {
     setSidebarCollapsed(next)
     try { localStorage.setItem('ems-sidebar-collapsed-v1', String(next)) } catch { /* Keep working without saved preferences. */ }
   }
-  const [adminActivePage, setAdminActivePage] = useState(() => window.location.hash === '#upcoming-trips' ? '명일운행계획' : window.location.hash.startsWith('#driver-trip/') || window.location.hash === '#my-trips' ? '금일운행' : '대시보드')
+  const [adminActivePage, setAdminActivePage] = useState(() => window.location.hash === '#approvals' ? '가입 승인' : window.location.hash === '#upcoming-trips' ? '명일운행계획' : window.location.hash.startsWith('#driver-trip/') || window.location.hash === '#my-trips' ? '금일운행' : '대시보드')
   const [tripLink, setTripLink] = useState(() => window.location.hash)
   const [tripLinkNotice, setTripLinkNotice] = useState('')
   useEffect(() => {
@@ -1248,8 +1248,8 @@ function App() {
     setLoginBusy(true)
     setLoginError('')
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) setLoginError('로그인에 실패했습니다. 계정 정보와 프로젝트 접속 설정을 확인해 주세요.')
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) setLoginError(error.code === 'email_not_confirmed' ? '가입 이메일의 확인 링크를 먼저 눌러 주세요.' : error.status === 429 ? '로그인 요청이 많습니다. 잠시 뒤 다시 시도해 주세요.' : '로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요.')
     } catch {
       setLoginError('Supabase에 연결하지 못했습니다. 네트워크와 프로젝트 설정을 확인해 주세요.')
     } finally {
@@ -1273,11 +1273,13 @@ function App() {
         },
       })
       if (error) {
-        setLoginError('가입 신청을 완료하지 못했습니다. 이메일 사용 여부와 비밀번호 조건을 확인해 주세요.')
+        setLoginError(error.status === 429 ? '가입 요청 제한에 걸렸습니다. 잠시 뒤 다시 신청해 주세요.' : error.code === 'email_address_not_authorized' ? '현재 인증 메일 발송 설정으로는 이 주소의 가입을 접수할 수 없습니다. 관리자에게 문의해 주세요.' : `가입 신청 실패 (${error.code || error.status}). ${error.message}`)
+      } else if (data.user?.identities?.length === 0) {
+        setLoginError('이미 신청한 이메일일 수 있습니다. 기존 비밀번호로 로그인하거나 비밀번호 재설정을 이용해 주세요.')
       } else {
         setPassword('')
         setSignupNotice(data.session
-          ? '가입 신청이 접수되었습니다. 이메일을 확인한 뒤 관리자 승인을 기다려 주세요.'
+          ? '가입 신청이 접수되었습니다. 관리자 승인을 기다려 주세요.'
           : '확인 이메일을 보냈습니다. 이메일 주소를 확인하면 관리자가 병원과 권한을 연결합니다.')
       }
     } catch {
@@ -1375,8 +1377,8 @@ function App() {
 
   if (window.location.pathname === '/boss.html') {
     return profileRole === 'admin' && session
-      ? <BossDispatch onSignOut={() => void handleSignOut()} />
-      : <main className="boss-screen"><h1>관리자 계정으로 로그인해 주세요.</h1><p>배차 전용 화면은 사장님 관리자 계정에서 사용합니다.</p><button onClick={() => void handleSignOut()}>로그인 화면으로</button></main>
+      ? <><nav aria-label="회원 관리"><a className="primary-button" href="/#approvals">가입 신청 승인</a></nav><BossDispatch onSignOut={() => void handleSignOut()} /></>
+      : <main className="boss-screen"><h1>관리자 계정으로 로그인해 주세요.</h1><p>배차 전용 화면은 사장님 관리자 계정에서 사용합니다.</p><a className="primary-button" href="/">병원 예약 화면 열기</a></main>
   }
 
   return (
