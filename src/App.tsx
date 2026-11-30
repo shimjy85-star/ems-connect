@@ -290,6 +290,7 @@ function PasswordRecoveryScreen({
 }
 
 type ApprovalProfile = {
+  approved_at: string | null
   id: string
   full_name: string | null
   role: 'hospital_admin' | 'hospital_staff' | 'admin'
@@ -393,6 +394,9 @@ function AccountGate({
 }
 
 function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [approved, setApproved] = useState<ApprovalProfile[]>([])
+  const [hospitalNames, setHospitalNames] = useState<Record<string,string>>({})
   const [profiles, setProfiles] = useState<ApprovalProfile[]>([])
   const [hospitals, setHospitals] = useState<HospitalOption[]>([])
   const [selectedHospitals, setSelectedHospitals] = useState<Record<string, string>>({})
@@ -407,9 +411,9 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     if (!supabase) return
     if (showLoading) setLoading(true)
     const [profileResult, hospitalResult] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, role, hospital_id, is_active, created_at')
-        .is('hospital_id', null).neq('role', 'admin').order('created_at', { ascending: true }),
-      supabase.from('hospitals').select('id, name').eq('is_active', true).order('name'),
+      supabase.from('profiles').select('id, full_name, role, hospital_id, is_active, created_at, approved_at')
+        .neq('role', 'admin').order('created_at', { ascending: true }),
+      supabase.from('hospitals').select('id, name, is_active').order('name'),
     ])
     if (profileResult.error || hospitalResult.error) {
       setError('가입 신청을 불러오지 못했습니다. 관리자 권한과 기존 RLS 설정을 확인해 주세요.')
@@ -419,8 +423,10 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     setError('')
     const nextProfiles = (profileResult.data ?? []) as ApprovalProfile[]
     const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
-    setProfiles(nextProfiles)
-    setHospitals(nextHospitals)
+    setApproved(nextProfiles.filter(p => p.hospital_id).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
+    setProfiles(nextProfiles.filter(p => !p.hospital_id))
+    setHospitalNames(Object.fromEntries(nextHospitals.map(h => [h.id,h.name])))
+    setHospitals((hospitalResult.data ?? []).filter(h => h.is_active))
     setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
     setSelectedRoles((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? 'hospital_staff'])))
     setLoading(false)
@@ -465,12 +471,24 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
         <div><p className="eyebrow">PLATFORM ADMIN</p><h1>가입 신청 승인</h1><p className="heading-subtitle">병원 정보가 아직 연결되지 않은 계정을 검토합니다.</p></div>
         <button className="form-cancel-button" type="button" onClick={() => void loadApprovals()}>새로고침</button>
       </section>
-      <div className="connection-banner"><span className="connection-indicator" /><div className="connection-copy"><strong>승인 기준</strong><span>기존 스키마에는 별도 승인 상태가 없어 hospital_id가 비어 있는 프로필을 대기 신청으로 표시합니다. 신청자 이메일은 profiles에 저장되지 않습니다.</span></div></div>
+      <nav aria-label="가입 승인 메뉴">
+        <button type="button" className={historyOpen ? 'form-cancel-button' : 'primary-button'} aria-pressed={!historyOpen} onClick={() => setHistoryOpen(false)}>승인 대기 ({profiles.length})</button>
+        <button type="button" className={historyOpen ? 'primary-button' : 'form-cancel-button'} aria-pressed={historyOpen} onClick={() => setHistoryOpen(true)}>가입승인 내역 ({approved.length})</button>
+      </nav>
+      {!historyOpen && <div className="connection-banner"><span className="connection-indicator" /><div className="connection-copy"><strong>승인 기준</strong><span>기존 스키마에는 별도 승인 상태가 없어 hospital_id가 비어 있는 프로필을 대기 신청으로 표시합니다. 신청자 이메일은 profiles에 저장되지 않습니다.</span></div></div>}
       {notice && <div className="success-banner" role="status"><span>✓</span>{notice}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
       <section className="panel reservation-management-panel approval-panel">
         {loading ? <div className="table-empty"><strong>가입 신청을 불러오고 있습니다…</strong></div>
-          : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>가입이 접수되면 여기에 표시됩니다.</span></div>
+          : historyOpen ? <div className="approval-list">
+              <h2>가입승인 내역</h2>
+              {approved.length === 0 && !error && <p>승인된 병원 회원이 없습니다.</p>}
+              {approved.map(p => <article className="approval-card" key={p.id}><div className="approval-person">
+                <strong>{p.full_name || '이름 미등록'}</strong>
+                <span>{hospitalNames[p.hospital_id!] || '병원 정보 없음'} · {p.role === 'hospital_admin' ? '병원 관리자' : '병원 담당자'}</span>
+                <span>{p.approved_at ? '승인 일시 ' + new Date(p.approved_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기존 회원 · 승인 일시 미기록'}</span>
+              </div></article>)}
+            </div> : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>가입이 접수되면 여기에 표시됩니다.</span></div>
             : <>
               {hospitals.length === 0 && <div className="form-info-banner"><span className="connection-indicator" /><span>활성 병원이 없습니다. 병원 정보를 먼저 등록해야 신청을 승인할 수 있습니다.</span></div>}
               <div className="approval-list">
