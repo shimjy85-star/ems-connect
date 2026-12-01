@@ -977,6 +977,74 @@ function RideName({ note, history }: { note: string | null | undefined; history?
   </div>
 }
 
+const driverTimeReason = '기사 출발시각 변경'
+function DriverTime({ r, changed }: { r: ReservationRow; changed: () => void }) {
+  const [version, edit] = useState<string>()
+  const [time, select] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, report] = useState('')
+  const stamp = (slot: string) => Date.parse(koreaDay(r.scheduled_at) + 'T' + slot + ':00+09:00')
+  async function save() {
+    if (!supabase || busy || !version || !time) return
+    setBusy(true)
+    try {
+      const result = await supabase.rpc('submit_reservation_change', { p_id:r.id, p_version:version, p_kind:'edit', p_reason:driverTimeReason, p_data:{scheduled_at:new Date(stamp(time)).toISOString()} })
+      if (result.error) throw new Error(result.error.message)
+      edit(undefined); report('병원 예약에 반영했습니다.'); changed()
+    } catch (e) { report(e instanceof Error ? e.message : '저장 실패. 다시 시도해 주세요.') }
+    finally { setBusy(false) }
+  }
+  return <section>{version ? <><label>변경할 출발시각 <select disabled={busy} value={time} onChange={e=>select(e.target.value)}>
+    <option value="">시간 선택</option>{Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00')).filter(s=>stamp(s)>Date.now() && stamp(s)!==Date.parse(r.scheduled_at)).map(s=><option key={s}>{s}</option>)}</select></label>
+    <button type="button" disabled={busy || !time} onClick={()=>void save()}>변경 저장</button>
+    <button type="button" disabled={busy} onClick={()=>{ edit(undefined); report('') }}>취소</button></> :
+    <button type="button" className="subtle-button" onClick={()=>{edit(r.updated_at); select(''); report('')}}>출발시각 변경</button>}
+    {message && <p role="status">{message}</p>}</section>
+}
+
+type TimeNotice = { id:string; reservation_id:string; old_time:string; new_time:string }
+function TimeAlerts({ hospital, user, changed }: { hospital:string; user:string; changed:()=>void }) {
+  const [notice, show] = useState<TimeNotice>()
+  const [error, fail] = useState(false)
+  const [seen] = useState(()=>new Set<string>())
+  const prefix = 'ems-time-' + hospital + '-' + user + '-'
+  useEffect(()=>{
+    const client = supabase
+    if (!client || notice) return
+    let active=true, busy=false
+    async function check() {
+      if (!client || busy) return
+      busy=true
+      try {
+        for(let offset=0; active; offset+=100) {
+          const result=await client.from('reservation_changes').select('id,reservation_id,old_time:before_data->>scheduled_at,new_time:proposed->>scheduled_at')
+            .eq('hospital_id',hospital).eq('state','applied').eq('kind','edit').eq('reason',driverTimeReason)
+            .order('created_at',{ascending:false}).order('id').range(offset,offset+99)
+          if (!active) return
+          if (result.error) throw result.error
+          fail(false)
+          const next=(result.data as TimeNotice[]).find(n=>{
+            if (!n.old_time || !n.new_time || seen.has(n.id)) return false
+            try { return !localStorage.getItem(prefix+n.id) } catch { return true }
+          })
+          if(next) { show(next); changed(); return }
+          if(result.data.length<100) return
+        }
+      } catch { if(active) fail(true) }
+      finally { busy=false }
+    }
+    void check()
+    const timer=window.setInterval(()=>{if(!document.hidden) void check()},5000)
+    return ()=>{active=false; window.clearInterval(timer)}
+  },[hospital, prefix, seen, notice, changed])
+  if(!notice) return error ? <p role="status">시간변경알림 연결을 다시 시도하고 있습니다.</p> : null
+  return <aside role="status" style={{position:'fixed',bottom:'1rem',right:'1rem',zIndex:110,maxWidth:'calc(100vw - 2rem)',padding:'1rem',borderRadius:'1rem 1rem 0 1rem',background:'white',color:'#172635',boxShadow:'0 3px 16px #0004'}}>
+    <strong>시간변경알림</strong><p>예약 #{notice.reservation_id.slice(0,8).toUpperCase()}</p>
+    <p>기존 {formatScheduledAt(notice.old_time)}<br/>변경 {formatScheduledAt(notice.new_time)}</p>
+    <button type="button" onClick={()=>{ seen.add(notice.id); try {localStorage.setItem(prefix+notice.id,'1')} catch { /* Session acknowledgement remains available. */ } show(undefined) }}>확인</button>
+  </aside>
+}
+
 function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: string; onChanged: () => void; refreshToken: number; future?: boolean }) {
   const [day, setDay] = useState(() => koreaDay())
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -1051,6 +1119,7 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
       {future && (index === 0 || koreaDay(rows[index-1].scheduled_at) !== koreaDay(r.scheduled_at)) && <h2 className="trip-plan-date">{new Date(r.scheduled_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'})}</h2>}
       <article className="trip-card">
       <header className="driver-card-header"><span className={`status-pill status-${r.status}`}>{r.status === 'in_progress' ? r.trip_phase === 'moving' ? '이동중' : '이송중' : statusLabels[r.status]}</span><span className="driver-reference">#{r.id.slice(0, 8).toUpperCase()}</span><div className="driver-name-row"><RideName note={r.requested_note} history={history.get(patientKey(r.requested_note))} /><button type="button" aria-expanded={!isCollapsed(r.id)} aria-controls={`trip-info-${r.id}`} onClick={() => setCollapsed(current=>({...current,[r.id]:!(current[r.id] ?? future)}))}>{isCollapsed(r.id)?'펼치기':'접기'}</button></div><p className="driver-departure-time"><span>출발 시각</span><strong>{formatScheduledAt(r.scheduled_at)}</strong></p></header>
+      {!future && r.status === 'confirmed' && <DriverTime r={r} changed={() => { setRefresh(v => v + 1); onChanged() }} />}
       <div id={`trip-info-${r.id}`} hidden={isCollapsed(r.id)}>
       <dl className="driver-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
       <section className="driver-information" aria-label="환자 및 이송 정보"><h3>연락처 · 이송 정보</h3><dl><div className="driver-phone"><dt>보호자 연락처</dt><dd><GuardianPhone note={r.requested_note} /></dd></div><div><dt>운행 유형</dt><dd>{r.trip_type === 'round_trip' ? '왕복' : r.trip_type === 'one_way' ? '편도' : '확인 필요'}</dd></div><div><dt>현장 대기</dt><dd>{r.waiting_required ? `필요 · ${r.waiting_minutes ?? 0}분` : r.waiting_required === false ? '없음' : '확인 필요'}</dd></div><div className={noteValue(r.requested_note, '감염 여부') !== '없음' ? 'driver-caution' : ''}><dt>감염 여부</dt><dd>{noteValue(r.requested_note, '감염 여부') || '확인 필요'}</dd></div><div className={noteValue(r.requested_note, '산소 사용 여부') === '필요' ? 'driver-caution' : ''}><dt>산소</dt><dd>{noteValue(r.requested_note, '산소 사용 여부') || '확인 필요'}</dd></div><div><dt>동승</dt><dd>{noteValue(r.requested_note, '동승 여부') || '확인 필요'}</dd></div></dl></section>
@@ -1481,6 +1550,7 @@ function App() {
   return (
     <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}${['금일운행', '명일운행계획', '운행기록조회'].includes(activePage) ? ' driver-mode' : ''}`}>
       {session && profileHospitalId && ['hospital_admin','hospital_staff'].includes(profileRole) && <HospitalPhotoAlerts key={`${session.user.id}-${profileHospitalId}`} userId={session.user.id} hospitalId={profileHospitalId} />}
+      {session && profileHospitalId && ['hospital_admin','hospital_staff'].includes(profileRole) && <TimeAlerts key={`${session.user.id}-${profileHospitalId}`} user={session.user.id} hospital={profileHospitalId} changed={refreshProfile} />}
       <aside className="sidebar" id="workspace-sidebar" hidden={sidebarCollapsed}>
         <a className="brand" href={dashboardIsAdmin ? '#dashboard' : '#reservations'} onClick={() => setActivePage(dashboardIsAdmin ? '대시보드' : '예약 관리')}>
           <span className="brand-mark"><Icon name="ambulance" size={22} /></span>
