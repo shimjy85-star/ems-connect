@@ -390,3 +390,27 @@ td { border-top: 1px solid #edf0f3; }
 @media(max-width:850px){ .sidebar { width: 100px; padding: 16px 8px; }.main-content { margin-left: 100px; }.sidebar .sidebar-nav { grid-template-columns: minmax(0,1fr); }.sidebar .nav-item { font-size: 14px; min-height: 86px; }.sidebar .nav-label { font-size: 14px; }.sidebar .user-card { flex-wrap: wrap; }.breadcrumb { font-size: 14px; overflow-wrap: anywhere; } }
 @media(max-width:600px){ .topbar { padding-left: 10px; padding-right: 10px; }.topbar-actions { gap: 6px; }.top-avatar { display: none; }.topbar .icon-button { width: 60px; }.breadcrumb { min-width: 0; flex-wrap: wrap; }.driver-mode .sidebar { display: none; }.driver-mode .main-content { margin-left: 0; }.driver-view-tabs { flex-wrap: nowrap; }.driver-view-tabs button { min-width: 0; flex: 1 1 0; font-size: 16px; }.driver-view-tabs button span { overflow-wrap: anywhere; } }
 @media(max-width:600px){ .topbar .sidebar-toggle { width: 86px; }.app-shell:not(.driver-mode) .breadcrumb { display: none; }.driver-mode .sidebar-toggle { display: none; }.topbar-left { gap: 8px; } }
+
+.hospital-page-nav { display:flex; gap:24px; border-bottom:1px solid #d4dfe6; margin-bottom:20px; }
+.hospital-page-nav button { display:inline-flex; align-items:center; gap:7px; padding:10px 2px; min-height:44px; border:0; border-bottom:3px solid transparent; background:transparent; color:#526477; font:inherit; font-size:16px; font-weight:600; cursor:pointer; }
+.hospital-page-nav button[aria-pressed=true] { color:#185989; border-bottom-color:#185989; }
+.hospital-page-nav svg { width:18px; height:18px; }
+.hospital-dispatch { box-sizing:border-box; min-width:0; width:100%; padding:clamp(16px,3vw,32px); background:white; color:#223649; border:1px solid #dae3e9; border-radius:12px; font-size:15px; line-height:1.55; }
+.hospital-dispatch h1 { margin:0 0 18px; font-size:22px; line-height:1.35; font-weight:700; }
+.dispatch-periods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); max-width:510px; gap:2px; padding:3px; background:#edf2f6; border-radius:8px; }
+.dispatch-periods button { font:inherit; font-size:14px; font-weight:600; color:#455a6d; background:transparent; border:1px solid transparent; border-radius:6px; padding:6px 2px; min-height:42px; word-break:keep-all; cursor:pointer; }
+.dispatch-periods button[aria-pressed=true] { color:#145681; background:white; border-color:#c9d7e1; }
+.dispatch-date { margin:22px 0 0; padding-bottom:12px; border-bottom:1px solid #d9e3ea; }
+.dispatch-date h2,.dispatch-date label { margin:0; font-size:15px; font-weight:600; }
+.dispatch-date input { margin-left:8px; color:inherit; font:inherit; max-width:100%; padding:5px; border:1px solid #ccd8e1; border-radius:6px; }
+.dispatch-entry { padding:16px 0; border-bottom:1px solid #e3eaf0; }
+.dispatch-entry header { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.dispatch-entry time { font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+.dispatch-entry h3 { margin:0; font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+.dispatch-entry .status-pill { margin-left:auto; }
+.dispatch-route { margin:10px 0 6px; display:grid; gap:4px; }
+.dispatch-route div { display:grid; grid-template-columns:3em minmax(0,1fr); gap:6px; }
+.dispatch-route dt,.dispatch-entry small,.dispatch-record-date { color:#526578; }
+.dispatch-route dd,.dispatch-record-date { margin:0; overflow-wrap:anywhere; }
+.dispatch-entry small { font-size:12px; }
+.hospital-dispatch button:focus-visible,.hospital-page-nav button:focus-visible { outline:2px solid #1769a5; outline-offset:2px; }
