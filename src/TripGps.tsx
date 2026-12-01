@@ -7,7 +7,7 @@ export function DriverGps({id}: {id:string}) {
   useEffect(() => {
     const client = supabase
     if (!on || !client) return
-    if (!navigator.geolocation) {setMsg('GPS를 사용할 수 없습니다.');return}
+    if (!navigator.geolocation) return
     let active=true, busy=false, sent=0
     let latest: GeolocationPosition | undefined
     async function send() {
@@ -26,9 +26,10 @@ export function DriverGps({id}: {id:string}) {
     const timer=window.setInterval(()=>void send(),5000)
     return ()=>{active=false;window.clearInterval(timer);navigator.geolocation.clearWatch(watch)}
   },[id,on])
-  return <div><p role="status">{on?msg:'위치 공유가 중지되었습니다.'}</p><button type="button" onClick={()=>{
+  return <div><p role="status">{on?(navigator.geolocation ? msg : 'GPS를 사용할 수 없습니다.'):'위치 공유가 중지되었습니다.'}</p><button type="button" onClick={()=>{
     if(on) sessionStorage.removeItem('gpsTrip')
     else sessionStorage.setItem('gpsTrip',id)
+    if (!on) setMsg('GPS 신호 대기 중')
     setOn(!on)
   }}>{on?'위치 공유 중지':'위치 공유 시작'}</button></div>
 }
@@ -36,6 +37,7 @@ export function DriverGps({id}: {id:string}) {
 type Point={latitude:number;longitude:number;measured_at:string}
 export function HospitalGps({id}:{id:string}) {
   const [open,setOpen]=useState(false)
+  const [checkedAt,setCheckedAt]=useState(0)
   const [point,setPoint]=useState<Point|null>(null)
   const [error,setError]=useState(false)
   useEffect(()=>{
@@ -47,7 +49,7 @@ export function HospitalGps({id}:{id:string}) {
       try{
         const r=await supabase.from('trip_live_locations').select('latitude,longitude,measured_at').eq('reservation_id',id).maybeSingle()
         if(r.error)throw r.error
-        if(active){setPoint(r.data);setError(false)}
+        if(active){setCheckedAt(Date.now());setPoint(r.data);setError(false)}
       }catch{if(active){setError(true);setPoint(null)}}
       finally{busy=false}
     }
@@ -58,6 +60,6 @@ export function HospitalGps({id}:{id:string}) {
   const lat=point?.latitude??0,lon=point?.longitude??0
   const params=new URLSearchParams({bbox:[lon-.012,lat-.008,lon+.012,lat+.008].join(','),layer:'mapnik',marker:[lat,lon].join(',')})
   return <div><button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'지도 닫기':'실시간 차량 위치'}</button>
-    {open&&(point?<><p>{Date.now()-Date.parse(point.measured_at)>90000?'위치 갱신 지연 · 마지막 위치':'최근 차량 위치'} · {new Date(point.measured_at).toLocaleTimeString('ko-KR')}</p>
+    {open&&(point?<><p>{checkedAt-Date.parse(point.measured_at)>90000?'위치 갱신 지연 · 마지막 위치':'최근 차량 위치'} · {new Date(point.measured_at).toLocaleTimeString('ko-KR')}</p>
     <iframe title="이송 차량 위치" referrerPolicy="no-referrer" width="100%" height="300" src={'https://www.openstreetmap.org/export/embed.html?'+params}/></>:<p>{error?'위치 조회 실패 · 재시도 중':'기사의 위치 신호를 기다리고 있습니다.'}</p>)}</div>
 }
