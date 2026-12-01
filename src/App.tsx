@@ -1242,7 +1242,7 @@ function App() {
   const [profileName, setProfileName] = useState('운영자')
   const [profileRole, setProfileRole] = useState('')
   const dashboardIsAdmin = profileRole === 'admin'
-  const [hospitalPage, setHospitalPage] = useState('배차예약')
+  const [hospitalPage, setHospitalPage] = useState(() => window.location.hash === '#dispatch-list' ? '배차목록' : '배차예약')
   const activePage = dashboardIsAdmin ? adminActivePage : hospitalPage
   const setActivePage = dashboardIsAdmin ? setAdminActivePage : setHospitalPage
   const [profileHospitalId, setProfileHospitalId] = useState<string | null>(null)
@@ -1659,6 +1659,9 @@ function App() {
 
         <div className="page-wrap">
           {tripLinkNotice && profileRole === 'admin' && <p role="status" className="form-error">{tripLinkNotice}</p>}
+          {['hospital_admin','hospital_staff'].includes(profileRole) && <nav className="driver-view-tabs" aria-label="병원 배차 메뉴">
+            {hospitalNav.map(item => <button key={item.label} type="button" aria-pressed={hospitalPage === item.label} onClick={() => setHospitalPage(item.label)}><Icon name={item.icon} size={22} /><span>{item.label}</span></button>)}
+          </nav>}
           {profileRole === 'admin' && ['금일운행', '명일운행계획', '운행기록조회'].includes(activePage) && <nav className="driver-view-tabs" aria-label="기사 운행 메뉴"><button type="button" aria-pressed={activePage === '금일운행'} onClick={() => setActivePage('금일운행')}><Icon name="ambulance" size={25} /><span>금일운행</span></button><button type="button" aria-pressed={activePage === '명일운행계획'} onClick={() => setActivePage('명일운행계획')}><Icon name="calendar" size={25} /><span>명일운행계획</span></button><button type="button" aria-pressed={activePage === '운행기록조회'} onClick={() => setActivePage('운행기록조회')}><Icon name="history" size={25} /><span>운행기록조회</span></button></nav>}
           {['금일운행','명일운행계획'].includes(activePage) && profileRole === 'admin' && session ? (<MyTrips key={activePage} future={activePage === '명일운행계획'} userId={session.user.id} onChanged={refreshProfile} refreshToken={refreshKey} />) : activePage === '운행기록조회' && profileRole === 'admin' && session ? (<TripHistory userId={session.user.id} refreshToken={refreshKey} />) : activePage === '업체별 이송내역' && profileRole === 'admin' ? (
             <HospitalTransferHistory refreshToken={refreshKey} />
