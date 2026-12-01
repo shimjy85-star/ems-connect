@@ -24,7 +24,7 @@ const mainNav: NavItem[] = [
   { label: '타차량배차', icon: 'dispatch' },
 ]
 
-const hospitalNav: NavItem[] = [mainNav[1]]
+const hospitalNav: NavItem[] = [{label:'배차예약',icon:'calendar'}, {label:'배차목록',icon:'history'}]
 
 type StatKey = 'today' | 'pending' | 'confirmed' | 'inProgress' | 'availableVehicles'
 
@@ -827,7 +827,7 @@ function ReservationManagement({
   return (
     <>
       <section className="page-heading reservation-page-heading">
-        <div><p className="eyebrow">HOSPITAL WORKSPACE</p><h1>이송 예약 관리</h1><p className="heading-subtitle">이송 예약 현황과 배차 상태를 확인합니다.</p></div>
+        <div><p className="eyebrow">HOSPITAL WORKSPACE</p><h1>{profileRole === 'admin' ? '이송 예약 관리' : '배차예약'}</h1><p className="heading-subtitle">이송 예약 현황과 배차 상태를 확인합니다.</p></div>
       </section>
 
       {!supabaseConfigured && <div className="connection-banner" role="status"><span className="connection-indicator" /><div className="connection-copy"><strong>화면 미리보기</strong><span>실제 예약 정보 없이 병원 직원 화면을 미리 볼 수 있습니다. DB 연결 후 권한에 맞는 예약만 표시됩니다.</span></div></div>}
@@ -1135,6 +1135,64 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
   </section>
 }
 
+const dispatchPeriods = ['금일배차내역', '명일배차내역', '지난배차내역'] as const
+function HospitalDispatchList({ hospital, revision }: { hospital: string | null; revision: number }) {
+  const [period, setPeriod] = useState<typeof dispatchPeriods[number]>('금일배차내역')
+  const [day, setDay] = useState(() => koreaDay())
+  const [month, setMonth] = useState(() => koreaDay(new Date(Date.now() - 86400000)).slice(0,7))
+  const [limit, setLimit] = useState(40)
+  const [snapshot, setSnapshot] = useState<{key:string; rows:ReservationRow[]; more:boolean}>()
+  const [failure, setFailure] = useState('')
+  const past = period === '지난배차내역'
+  const today = Date.parse(day + 'T00:00:00+09:00')
+  const start = past ? Date.parse(month + '-01T00:00:00+09:00') : today + (period === '명일배차내역' ? 86400000 : 0)
+  const end = past ? Math.min(today, Date.UTC(Number(month.slice(0,4)), Number(month.slice(5)), 1) - 9*3600000) : start + 86400000
+  const key = [hospital, start, end].join('/')
+  useEffect(() => {
+    const client = supabase
+    if (!hospital || !client) return
+    let active = true, busy = false
+    const load = async () => {
+      if (busy) return
+      busy = true
+      try {
+        const current = koreaDay()
+        if (current !== day) { setDay(current); return }
+        const rows: ReservationRow[] = []
+        for (let offset = 0; offset <= limit; offset += 200) {
+          const size = Math.min(200, limit + 1 - offset)
+          const result = await client.from('reservations').select(reservationColumns)
+            .eq('hospital_id', hospital).in('status',['confirmed','external_dispatch','in_progress','completed'])
+            .gte('scheduled_at',new Date(start).toISOString()).lt('scheduled_at',new Date(end).toISOString())
+            .order('scheduled_at',{ascending:!past}).order('id').range(offset,offset+size-1)
+          if (!active) return
+          if (result.error) throw result.error
+          rows.push(...result.data)
+          if (result.data.length < size) break
+        }
+        if (active) { setSnapshot({key,rows:rows.slice(0,limit),more:rows.length>limit}); setFailure('') }
+      } catch { if (active) setFailure(key) }
+      finally { busy = false }
+    }
+    void load()
+    const timer = window.setInterval(() => { if (!document.hidden) void load() },5000)
+    window.addEventListener('focus',load)
+    return () => { active=false; window.clearInterval(timer); window.removeEventListener('focus',load) }
+  }, [hospital, day, start, end, past, key, limit, revision])
+  const current = snapshot?.key === key ? snapshot : undefined
+  return <section className="panel my-trips"><h1>배차목록</h1>
+    <nav aria-label="배차내역 기간" style={{display:'flex',gap:8,flexWrap:'wrap'}}>{dispatchPeriods.map(p=><button key={p} type="button" aria-pressed={period===p} className={p===period?'primary-button':'subtle-button'} onClick={()=>{setPeriod(p);setLimit(40)}}>{p}</button>)}</nav>
+    {past ? <label>조회 연월 <input type="month" value={month} max={day.slice(0,7)} onChange={e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) && e.target.value<=day.slice(0,7)){setMonth(e.target.value);setLimit(40)}}}/></label> : <h2>{koreaDay(new Date(start))}</h2>}
+    {failure===key && <p role="alert">배차목록을 갱신하지 못했습니다. 연결 후 자동으로 다시 조회합니다.</p>}
+    {!hospital ? <p>병원 계정 연결을 확인해 주세요.</p> : !current ? !failure && <p>불러오는 중…</p> : !current.rows.length ? <p>선택한 기간에 배차된 예약이 없습니다.</p> : current.rows.map(r=><article className="trip-card" key={r.id}>
+      <span className={'status-pill status-'+r.status}>{statusLabels[r.status]}</span>
+      <h3>{formatScheduledAt(r.scheduled_at)} · {patientNameFromNote(r.requested_note) || '환자명 미등록'}</h3>
+      <dl className="driver-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
+      <small>예약 #{r.id.slice(0,8).toUpperCase()}</small></article>)}
+    {current?.more && <button type="button" className="subtle-button" onClick={()=>setLimit(v=>v+40)}>더 보기</button>}
+  </section>
+}
+
 function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('ems-sidebar-collapsed-v1') === 'true' } catch { return false }
@@ -1176,8 +1234,9 @@ function App() {
   const [profileName, setProfileName] = useState('운영자')
   const [profileRole, setProfileRole] = useState('')
   const dashboardIsAdmin = profileRole === 'admin'
-  const activePage = dashboardIsAdmin ? adminActivePage : '예약 관리'
-  const setActivePage = setAdminActivePage
+  const [hospitalPage, setHospitalPage] = useState('배차예약')
+  const activePage = dashboardIsAdmin ? adminActivePage : hospitalPage
+  const setActivePage = dashboardIsAdmin ? setAdminActivePage : setHospitalPage
   const [profileHospitalId, setProfileHospitalId] = useState<string | null>(null)
   const [profileState, setProfileState] = useState<'loading' | 'ready' | 'pending' | 'inactive' | 'missing'>('loading')
   const [reservations, setReservations] = useState<ReservationRow[]>([])
@@ -1552,7 +1611,7 @@ function App() {
       {session && profileHospitalId && ['hospital_admin','hospital_staff'].includes(profileRole) && <HospitalPhotoAlerts key={`${session.user.id}-${profileHospitalId}`} userId={session.user.id} hospitalId={profileHospitalId} />}
       {session && profileHospitalId && ['hospital_admin','hospital_staff'].includes(profileRole) && <TimeAlerts key={`${session.user.id}-${profileHospitalId}`} user={session.user.id} hospital={profileHospitalId} changed={refreshProfile} />}
       <aside className="sidebar" id="workspace-sidebar" hidden={sidebarCollapsed}>
-        <a className="brand" href={dashboardIsAdmin ? '#dashboard' : '#reservations'} onClick={() => setActivePage(dashboardIsAdmin ? '대시보드' : '예약 관리')}>
+        <a className="brand" href={dashboardIsAdmin ? '#dashboard' : '#reservations'} onClick={() => setActivePage(dashboardIsAdmin ? '대시보드' : '배차예약')}>
           <span className="brand-mark"><Icon name="ambulance" size={22} /></span>
           <span className="brand-copy"><strong>EMS CONNECT</strong><small>응급 이송 통합 관리</small></span>
         </a>
@@ -1583,7 +1642,7 @@ function App() {
           <div className="topbar-left"><button className="icon-button sidebar-toggle" type="button" aria-expanded={!sidebarCollapsed} aria-controls="workspace-sidebar" onClick={toggleSidebar}><Icon name="menu" size={24} /><span>{sidebarCollapsed ? '메뉴 펼치기' : '메뉴 접기'}</span></button><div className="breadcrumb"><span>{dashboardIsAdmin ? 'EMS 운영' : '병원 업무'}</span><span className="breadcrumb-divider">/</span><strong>{activePage}</strong></div></div>
           <div className="topbar-actions">
             <span className="today-label">{today}</span>
-            <button className="icon-button" type="button" aria-label="예약 목록 열기" title="예약 목록" onClick={() => setActivePage('예약 관리')}><Icon name="calendar" size={24} /><span>예약목록</span></button>
+            <button className="icon-button" type="button" aria-label="예약 목록 열기" title="예약 목록" onClick={() => setActivePage(dashboardIsAdmin ? '예약 관리' : '배차목록')}><Icon name="calendar" size={24} /><span>{dashboardIsAdmin ? '예약목록' : '배차목록'}</span></button>
             <button className="icon-button" type="button" aria-label="현재 화면 새로고침" title="현재 화면 새로고침" onClick={() => setRefreshKey((value) => value + 1)} disabled={!session}><Icon name="refresh" size={24} /><span>새로고침</span></button>
             <div className="topbar-divider" />
             <div className="top-avatar" aria-label={session ? profileName : '미로그인'}>{profileName.slice(0, 1) || '관'}</div>
@@ -1705,7 +1764,9 @@ function App() {
 
               <footer className="page-footer"><span>EMS CONNECT <b>·</b> 응급 이송 운영 플랫폼</span><span>안전하고 신속한 이송을 위해</span></footer>
             </>
-          ) : activePage === '예약 관리' ? (
+          ) : !dashboardIsAdmin && activePage === '배차목록' ? (
+            <HospitalDispatchList key={profileHospitalId} hospital={profileHospitalId} revision={refreshKey} />
+          ) : ['예약 관리','배차예약'].includes(activePage) ? (
             <ReservationManagement
               session={session}
               profileRole={profileRole}
