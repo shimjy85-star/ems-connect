@@ -1,3 +1,4 @@
+import { defaultDeparture, departureIso } from './lib/departureTime'
 import { DriverGps, HospitalGps } from './TripGps'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -11,7 +12,7 @@ import { BossDispatch } from './BossDispatch'
 import { TripHistory } from './TripHistory'
 import { HospitalPhotoAlerts } from './HospitalPhotoAlerts'
 import { koreaDay, tripDayBounds, tripPage } from './lib/tripDates'
-import { ReservationChanges } from './ReservationChanges'
+import { ReservationChanges, DepartureFields } from './ReservationChanges'
 
 type NavItem = {
   label: string
@@ -105,10 +106,6 @@ function transportSummary(reservation: ReservationRow) {
   return `${trip} · ${waiting}`
 }
 
-function localDateTimeValue(date: Date) {
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return localDate.toISOString().slice(0, 16)
-}
 
 const statusLabels: Record<ReservationStatus, string> = {
   requested: '접수',
@@ -689,19 +686,18 @@ function ReservationForm({
   const [infectionStatus, setInfectionStatus] = useState('확인 필요')
   const [oxygenRequired, setOxygenRequired] = useState(false)
   const [companionRequired, setCompanionRequired] = useState(false)
-  const [scheduledAt, setScheduledAt] = useState(() => localDateTimeValue(new Date(Date.now() + 60 * 60_000)))
+  const [scheduledAt, setScheduledAt] = useState(() => defaultDeparture())
   const [tripType, setTripType] = useState<TripType>('one_way')
   const [waitingRequired, setWaitingRequired] = useState(false)
   const [waitingMinutes, setWaitingMinutes] = useState('0')
   const [requestedNote, setRequestedNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [minDateTime] = useState(() => localDateTimeValue(new Date()))
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!supabase || !session || !hospitalId) return
-    if (new Date(scheduledAt).getTime() <= Date.now()) {
+    if (!departureIso(scheduledAt) || Date.parse(departureIso(scheduledAt)) <= Date.now()) {
       setError('예약 일시는 현재 시각 이후로 선택해 주세요.')
       return
     }
@@ -723,7 +719,7 @@ function ReservationForm({
         requested_by: session.user.id,
         departure_address: departure.trim(),
         destination_address: destination.trim(),
-        scheduled_at: new Date(scheduledAt).toISOString(),
+        scheduled_at: departureIso(scheduledAt),
         trip_type: tripType,
         waiting_required: waitingRequired,
         waiting_minutes: waitingRequired ? Number(waitingMinutes) : 0,
@@ -741,7 +737,7 @@ function ReservationForm({
       setInfectionStatus('확인 필요')
       setOxygenRequired(false)
       setCompanionRequired(false)
-      setScheduledAt(localDateTimeValue(new Date(Date.now() + 60 * 60_000)))
+      setScheduledAt(defaultDeparture())
       setTripType('one_way')
       setWaitingRequired(false)
       setWaitingMinutes('0')
@@ -768,7 +764,7 @@ function ReservationForm({
           <label className="form-field"><span>보호자 연락처 <b>필수</b></span><input type="tel" autoComplete="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} maxLength={30} placeholder="010-0000-0000" required /></label>
           <label className="form-field"><span>출발지 <b>필수</b></span><input value={departure} onChange={(event) => setDeparture(event.target.value)} maxLength={300} placeholder="예: 서울시 ○○구 ○○로 00, ○○병원" required /></label>
           <label className="form-field"><span>목적지 <b>필수</b></span><input value={destination} onChange={(event) => setDestination(event.target.value)} maxLength={300} placeholder="예: 서울시 ○○구 ○○로 00, ○○병원" required /></label>
-          <label className="form-field"><span>출발 시각 <b>필수</b></span><input type="datetime-local" min={minDateTime} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} required /></label>
+          <DepartureFields value={scheduledAt} onChange={setScheduledAt} />
           <label className="form-field"><span>감염 여부</span><select value={infectionStatus} onChange={(event) => setInfectionStatus(event.target.value)}><option value="확인 필요">확인 필요</option><option value="없음">없음</option><option value="있음">있음</option></select></label>
           <label className="form-field"><span>산소 사용 여부</span><select value={oxygenRequired ? 'yes' : 'no'} onChange={(event) => setOxygenRequired(event.target.value === 'yes')}><option value="no">필요 없음</option><option value="yes">필요함</option></select></label>
           <label className="form-field"><span>동승 여부</span><select value={companionRequired ? 'yes' : 'no'} onChange={(event) => setCompanionRequired(event.target.value === 'yes')}><option value="no">동승자 없음</option><option value="yes">동승자 있음</option></select></label>
