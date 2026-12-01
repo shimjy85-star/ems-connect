@@ -813,6 +813,7 @@ function ReservationManagement({
   const [photoFilter, setPhotoFilter] = useState('all')
   const [notice, setNotice] = useState('')
   const canRequest = profileRole === 'hospital_staff' || profileRole === 'hospital_admin'
+  const {history: hospitalHistory} = useRideHistory('hospital_id',canRequest ? hospitalId : null,reservations)
   const canViewForm = !supabaseConfigured || canRequest
   const filteredReservations = reservations.filter((reservation) => {
     if (profileRole === 'admin' && reservation.status === 'external_dispatch') return false
@@ -847,7 +848,7 @@ function ReservationManagement({
             <tbody>
               {loading ? <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><strong>예약 목록을 불러오고 있습니다…</strong></div></td></tr>
                 : error ? <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><strong>{error}</strong><span>예약 조회 권한과 연결 상태를 확인해 주세요.</span></div></td></tr>
-                  : filteredReservations.length ? filteredReservations.map((reservation) => <tr className={`reservation-row${reservation.photo_uploaded_at ? ' reservation-has-photo' : ''}`} key={reservation.id}><td><span className="reservation-id">#{reservation.id.slice(0, 8).toUpperCase()}</span>{patientNameFromNote(reservation.requested_note) && <span className="reservation-patient-name">{patientNameFromNote(reservation.requested_note)}</span>}</td><td className="date-cell">{formatScheduledAt(reservation.scheduled_at)}</td><td className="address-cell">{reservation.departure_address}<details className="reservation-details"><summary>예약 상세 · 운행 상태 · 수정/취소</summary><TripProgress reservation={reservation} /><p>{transportSummary(reservation)}</p><p>{reservation.requested_note || '추가 정보가 없습니다.'}</p><ReservationChanges reservation={reservation} admin={profileRole === 'admin'} onChanged={onRefresh} /></details></td><td className="address-cell">{reservation.destination_address}</td><td><span className={`status-pill status-${reservation.status}`}>{statusLabels[reservation.status] ?? reservation.status}</span>{profileRole !== 'admin' && reservation.status === 'in_progress' && reservation.trip_phase === 'transporting' && <HospitalGps key={reservation.id} id={reservation.id} />}</td><td><TripPhoto id={reservation.id} photoAvailable={!!reservation.photo_uploaded_at} /></td>{profileRole === 'admin' && <td className="admin-action-cell"><DispatchActions reservation={reservation} onChanged={onRefresh} /></td>}</tr>)
+                  : filteredReservations.length ? filteredReservations.map((reservation) => <tr className={`reservation-row${reservation.photo_uploaded_at ? ' reservation-has-photo' : ''}`} key={reservation.id}><td><span className="reservation-id">#{reservation.id.slice(0, 8).toUpperCase()}</span>{patientNameFromNote(reservation.requested_note) && <div className="reservation-patient-name"><RideName row={reservation} history={canRequest ? hospitalHistory.get(patientKey(reservation.requested_note)) : undefined} /></div>}</td><td className="date-cell">{formatScheduledAt(reservation.scheduled_at)}</td><td className="address-cell">{reservation.departure_address}<details className="reservation-details"><summary>예약 상세 · 운행 상태 · 수정/취소</summary><TripProgress reservation={reservation} /><p>{transportSummary(reservation)}</p><p>{reservation.requested_note || '추가 정보가 없습니다.'}</p><ReservationChanges reservation={reservation} admin={profileRole === 'admin'} onChanged={onRefresh} /></details></td><td className="address-cell">{reservation.destination_address}</td><td><span className={`status-pill status-${reservation.status}`}>{statusLabels[reservation.status] ?? reservation.status}</span>{profileRole !== 'admin' && reservation.status === 'in_progress' && reservation.trip_phase === 'transporting' && <HospitalGps key={reservation.id} id={reservation.id} />}</td><td><TripPhoto id={reservation.id} photoAvailable={!!reservation.photo_uploaded_at} /></td>{profileRole === 'admin' && <td className="admin-action-cell"><DispatchActions reservation={reservation} onChanged={onRefresh} /></td>}</tr>)
                     : <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><span className="table-empty-icon"><Icon name="calendar" size={20} /></span><strong>{searchText || statusFilter !== 'all' ? '검색 조건에 맞는 예약이 없습니다' : '접수된 예약이 없습니다'}</strong><span>예약 요청을 접수하면 이 목록에서 진행 상태를 확인할 수 있습니다.</span></div></td></tr>}
             </tbody>
           </table>
@@ -959,16 +960,19 @@ function patientKey(note: string | null | undefined) {
   return name && phone ? JSON.stringify([name, phone]) : ''
 }
 
-function RideName({ note, history }: { note: string | null | undefined; history?: RideRecord[] }) {
+function RideName({ row, history }: { row: ReservationRow; history?: RideRecord[] }) {
   const [open, setOpen] = useState(false)
-  const name = patientNameFromNote(note) || '환자명 확인 필요'
-  if (!history?.length) return <h2>{name}</h2>
+  const name = patientNameFromNote(row.requested_note) || '환자명 확인 필요'
+  const assigned = ['confirmed','in_progress','external_dispatch'].includes(row.status)
+  const count = (history?.length ?? 0) + (assigned && !history?.some(ride => ride.id === row.id) ? 1 : 0)
+  if (!history?.length) return <span>{name}</span>
   return <div style={{ position: 'relative' }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}
     onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
-    <h2><button type="button" aria-expanded={open} aria-label={name + ' 탑승 ' + history.length + '회, 이용 내역'}
+    <button type="button" aria-expanded={open} aria-label={name + ' ' + count + '회, 이용 내역'}
       style={{ font: 'inherit', fontWeight: 800, color: 'inherit', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
-      onClick={() => setOpen(v => !v)}><u>{name}</u><sup style={{ fontSize: '0.65em', marginLeft: 3 }}>{history.length}</sup></button></h2>
+      onClick={() => setOpen(v => !v)}><u>{name}</u><sup style={{ fontSize: '0.65em', marginLeft: 3 }}>{count}회</sup></button>
     {open && <section aria-label="이전 이용 내역" tabIndex={0} style={{ position: 'absolute', zIndex: 5, width: 'min(16rem, 70vw)', maxHeight: '16rem', overflowY: 'auto', padding: '0.8rem', background: 'white', color: '#172638', border: '1px solid #ccd5de', borderRadius: 12, boxShadow: '0 4px 16px #0002' }}>
+      {assigned && <p>완료 {history.length}회 · 이번 배차 포함 {count}회</p>}
       {history.map(ride => <p key={ride.id}><strong>{koreaDay(ride.scheduled_at)}</strong><br/>출발지 {ride.departure_address}<br/>목적지 {ride.destination_address}</p>)}
     </section>}
   </div>
@@ -1049,25 +1053,19 @@ function TimeAlerts({ hospital, user, changed }: { hospital:string; user:string;
   </aside>
 }
 
-function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: string; onChanged: () => void; refreshToken: number; future?: boolean }) {
-  const [day, setDay] = useState(() => koreaDay())
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
-  const [rows, setRows] = useState<ReservationRow[]>([])
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [refresh, setRefresh] = useState(0)
+function useRideHistory(scope:'hospital_id'|'driver_id',scopeId:string|null,refreshToken:unknown,refresh=0) {
   const [history, setHistory] = useState(new Map<string, RideRecord[]>())
   const [historyError, setHistoryError] = useState(false)
   useEffect(() => {
     const client = supabase
-    if (!client) return
+    if (!client || !scopeId) return
     let active = true
     async function load() {
       const groups = new Map<string, RideRecord[]>()
       for (let offset = 0; active; offset += 500) {
         const { data, error } = await client!.from('reservations')
           .select('id,scheduled_at,departure_address,destination_address,requested_note')
-          .eq('driver_id', userId).eq('status', 'completed')
+          .eq(scope, scopeId).eq('status', 'completed')
           .order('scheduled_at', { ascending: false }).order('id').range(offset, offset + 499)
         if (!active) return
         if (error) throw error
@@ -1084,7 +1082,18 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
     }
     void load().catch(() => { if (active) setHistoryError(true) })
     return () => { active = false }
-  }, [userId, refreshToken, refresh])
+  }, [scope, scopeId, refreshToken, refresh])
+  return {history,historyError}
+}
+
+function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: string; onChanged: () => void; refreshToken: number; future?: boolean }) {
+  const [day, setDay] = useState(() => koreaDay())
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [rows, setRows] = useState<ReservationRow[]>([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [refresh, setRefresh] = useState(0)
+  const {history, historyError} = useRideHistory('driver_id',userId,refreshToken,refresh)
   const [limit, setLimit] = useState(50)
   useEffect(() => {
     let active = true
@@ -1122,7 +1131,7 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
     {loading ? <p>불러오는 중…</p> : !rows.length && !error ? <p>{future ? '내일 이후 배정된 운행이 없습니다.' : '현재 배정된 운행이 없습니다.'}</p> : rows.map((r,index) => <div key={r.id}>
       {future && (index === 0 || koreaDay(rows[index-1].scheduled_at) !== koreaDay(r.scheduled_at)) && <h2 className="trip-plan-date">{new Date(r.scheduled_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'})}</h2>}
       <article className="trip-card">
-      <header className="driver-card-header"><span className={`status-pill status-${r.status}`}>{r.status === 'in_progress' ? r.trip_phase === 'moving' ? '이동중' : '이송중' : statusLabels[r.status]}</span><span className="driver-reference">#{r.id.slice(0, 8).toUpperCase()}</span><div className="driver-name-row"><RideName note={r.requested_note} history={history.get(patientKey(r.requested_note))} /><button type="button" aria-expanded={!isCollapsed(r.id)} aria-controls={`trip-info-${r.id}`} onClick={() => setCollapsed(current=>({...current,[r.id]:!(current[r.id] ?? future)}))}>{isCollapsed(r.id)?'펼치기':'접기'}</button></div><p className="driver-departure-time"><span>출발 시각</span><strong>{formatScheduledAt(r.scheduled_at)}</strong></p></header>
+      <header className="driver-card-header"><span className={`status-pill status-${r.status}`}>{r.status === 'in_progress' ? r.trip_phase === 'moving' ? '이동중' : '이송중' : statusLabels[r.status]}</span><span className="driver-reference">#{r.id.slice(0, 8).toUpperCase()}</span><div className="driver-name-row"><RideName row={r} history={history.get(patientKey(r.requested_note))} /><button type="button" aria-expanded={!isCollapsed(r.id)} aria-controls={`trip-info-${r.id}`} onClick={() => setCollapsed(current=>({...current,[r.id]:!(current[r.id] ?? future)}))}>{isCollapsed(r.id)?'펼치기':'접기'}</button></div><p className="driver-departure-time"><span>출발 시각</span><strong>{formatScheduledAt(r.scheduled_at)}</strong></p></header>
       {!future && r.status === 'confirmed' && <DriverTime r={r} changed={() => { setRefresh(v => v + 1); onChanged() }} />}
       <div id={`trip-info-${r.id}`} hidden={isCollapsed(r.id)}>
       <dl className="driver-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
@@ -1141,6 +1150,7 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
 
 const dispatchPeriods = ['금일배차내역', '명일배차내역', '지난배차내역'] as const
 function HospitalDispatchList({ hospital, revision }: { hospital: string | null; revision: number }) {
+  const {history} = useRideHistory('hospital_id',hospital,revision)
   const [period, setPeriod] = useState<typeof dispatchPeriods[number]>('금일배차내역')
   const [day, setDay] = useState(() => koreaDay())
   const [month, setMonth] = useState(() => koreaDay(new Date(Date.now() - 86400000)).slice(0,7))
@@ -1190,7 +1200,7 @@ function HospitalDispatchList({ hospital, revision }: { hospital: string | null;
     {failure===key && <p role="alert">배차목록을 갱신하지 못했습니다. 연결 후 자동으로 다시 조회합니다.</p>}
     {!hospital ? <p>병원 계정 연결을 확인해 주세요.</p> : !current ? !failure && <p>불러오는 중…</p> : !current.rows.length ? <p>선택한 기간에 배차된 예약이 없습니다.</p> : current.rows.map(r=><article className="dispatch-entry" key={r.id}>
       <header><time dateTime={r.scheduled_at}>{new Date(r.scheduled_at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time>
-        <h3>{patientNameFromNote(r.requested_note) || '환자명 미등록'}</h3><span className={'status-pill status-'+r.status}>{statusLabels[r.status]}</span></header>
+        <div><RideName row={r} history={history.get(patientKey(r.requested_note))} /></div><span className={'status-pill status-'+r.status}>{statusLabels[r.status]}</span></header>
       {past && <p className="dispatch-record-date">{koreaDay(r.scheduled_at)}</p>}
       <dl className="dispatch-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
       <small>예약 #{r.id.slice(0,8).toUpperCase()}</small></article>)}
