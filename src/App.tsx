@@ -410,32 +410,32 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const loadApprovals = useCallback(async (showLoading = true) => {
+  const loadApprovals = useCallback(() => {
     if (!supabase) return
-    if (showLoading) setLoading(true)
-    const [profileResult, hospitalResult] = await Promise.all([
+    return Promise.all([
       supabase.from('profiles').select('id, full_name, role, hospital_id, is_active, created_at, approved_at')
         .neq('role', 'admin').order('created_at', { ascending: true }),
       supabase.from('hospitals').select('id, name, is_active').order('name'),
-    ])
-    if (profileResult.error || hospitalResult.error) {
-      setError('가입 신청을 불러오지 못했습니다. 관리자 권한과 기존 RLS 설정을 확인해 주세요.')
+    ]).then(([profileResult, hospitalResult]) => {
+      if (profileResult.error || hospitalResult.error) {
+        setError('가입 신청을 불러오지 못했습니다. 관리자 권한과 기존 RLS 설정을 확인해 주세요.')
+        setLoading(false)
+        return
+      }
+      setError('')
+      const nextProfiles = (profileResult.data ?? []) as ApprovalProfile[]
+      const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
+      setApproved(nextProfiles.filter(p => p.hospital_id).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
+      setProfiles(nextProfiles.filter(p => !p.hospital_id && p.is_active))
+      setHospitalNames(Object.fromEntries(nextHospitals.map(h => [h.id,h.name])))
+      setHospitals((hospitalResult.data ?? []).filter(h => h.is_active))
+      setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
+      setSelectedRoles((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? 'hospital_staff'])))
       setLoading(false)
-      return
-    }
-    setError('')
-    const nextProfiles = (profileResult.data ?? []) as ApprovalProfile[]
-    const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
-    setApproved(nextProfiles.filter(p => p.hospital_id).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
-    setProfiles(nextProfiles.filter(p => !p.hospital_id && p.is_active))
-    setHospitalNames(Object.fromEntries(nextHospitals.map(h => [h.id,h.name])))
-    setHospitals((hospitalResult.data ?? []).filter(h => h.is_active))
-    setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
-    setSelectedRoles((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? 'hospital_staff'])))
-    setLoading(false)
+    })
   }, [])
 
-  useEffect(() => { void loadApprovals(false) }, [loadApprovals, refreshToken])
+  useEffect(() => { void loadApprovals() }, [loadApprovals, refreshToken])
 
   const handleCopyProfileId = async (profileId: string) => {
     try {
@@ -461,7 +461,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
       if (error || !data) throw new Error()
       setApproved(current => current.filter(member => member.id !== profile.id))
       setNotice('가입 승인을 취소했습니다.')
-      await loadApprovals(false)
+      await loadApprovals()
     } catch {
       setError('가입 승인을 취소하지 못했습니다. 새로고침 후 다시 시도해 주세요.')
     } finally {
@@ -487,6 +487,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     }
     setNotice(`${profile.full_name || '가입자'} 계정을 승인했습니다.`)
     setBusyId('')
+    setLoading(true)
     await loadApprovals()
   }
 
@@ -494,7 +495,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     <>
       <section className="page-heading reservation-page-heading">
         <div><p className="eyebrow">PLATFORM ADMIN</p><h1>가입 신청 승인</h1><p className="heading-subtitle">병원 정보가 아직 연결되지 않은 계정을 검토합니다.</p></div>
-        <button className="form-cancel-button" type="button" onClick={() => void loadApprovals()}>새로고침</button>
+        <button className="form-cancel-button" type="button" onClick={() => { setLoading(true); void loadApprovals() }}>새로고침</button>
       </section>
       <nav aria-label="가입 승인 메뉴">
         <button type="button" className={historyOpen ? 'form-cancel-button' : 'primary-button'} aria-pressed={!historyOpen} onClick={() => setHistoryOpen(false)}>승인 대기 ({profiles.length})</button>
@@ -983,9 +984,16 @@ function DriverTime({ r, changed }: { r: ReservationRow; changed: () => void }) 
   const [time, select] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, report] = useState('')
+  const [now, setNow] = useState(0)
+  useEffect(() => {
+    if (!version) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [version])
   const stamp = (slot: string) => Date.parse(koreaDay(r.scheduled_at) + 'T' + slot + ':00+09:00')
   async function save() {
     if (!supabase || busy || !version || !time) return
+    if (stamp(time) <= Date.now()) { select(''); report('이미 지난 시각입니다. 다시 선택해 주세요.'); return }
     setBusy(true)
     try {
       const result = await supabase.rpc('submit_reservation_change', { p_id:r.id, p_version:version, p_kind:'edit', p_reason:driverTimeReason, p_data:{scheduled_at:new Date(stamp(time)).toISOString()} })
@@ -994,11 +1002,11 @@ function DriverTime({ r, changed }: { r: ReservationRow; changed: () => void }) 
     } catch (e) { report(e instanceof Error ? e.message : '저장 실패. 다시 시도해 주세요.') }
     finally { setBusy(false) }
   }
-  return <section>{version ? <><label>변경할 출발시각 <select disabled={busy} value={time} onChange={e=>select(e.target.value)}>
-    <option value="">시간 선택</option>{Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00')).filter(s=>stamp(s)>Date.now() && stamp(s)!==Date.parse(r.scheduled_at)).map(s=><option key={s}>{s}</option>)}</select></label>
-    <button type="button" disabled={busy || !time} onClick={()=>void save()}>변경 저장</button>
+  return <section>{version ? <><label>변경할 출발시각 <select disabled={busy} value={time && stamp(time)>now ? time : ''} onChange={e=>select(e.target.value)}>
+    <option value="">시간 선택</option>{Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00')).filter(s=>stamp(s)>now && stamp(s)!==Date.parse(r.scheduled_at)).map(s=><option key={s}>{s}</option>)}</select></label>
+    <button type="button" disabled={busy || !time || stamp(time)<=now} onClick={()=>void save()}>변경 저장</button>
     <button type="button" disabled={busy} onClick={()=>{ edit(undefined); report('') }}>취소</button></> :
-    <button type="button" className="subtle-button" onClick={()=>{edit(r.updated_at); select(''); report('')}}>출발시각 변경</button>}
+    <button type="button" className="subtle-button" onClick={()=>{setNow(Date.now()); edit(r.updated_at); select(''); report('')}}>출발시각 변경</button>}
     {message && <p role="status">{message}</p>}</section>
 }
 
