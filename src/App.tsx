@@ -956,13 +956,13 @@ function MobileAppTools() {
 
 type RideRecord = Pick<ReservationRow, 'id' | 'scheduled_at' | 'departure_address' | 'destination_address'>
 
-function patientKey(note: string | null) {
+function patientKey(note: string | null | undefined) {
   const name = patientNameFromNote(note).normalize('NFC')
   const phone = note?.match(/^보호자 연락처:[ \t]*([^\r\n]*)/m)?.[1].replace(/\D/g, '')
   return name && phone ? JSON.stringify([name, phone]) : ''
 }
 
-function RideName({ note, history }: { note: string | null; history?: RideRecord[] }) {
+function RideName({ note, history }: { note: string | null | undefined; history?: RideRecord[] }) {
   const [open, setOpen] = useState(false)
   const name = patientNameFromNote(note) || '환자명 확인 필요'
   if (!history?.length) return <h2>{name}</h2>
