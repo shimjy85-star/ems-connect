@@ -1188,14 +1188,15 @@ function HospitalDispatchList({ hospital, revision }: { hospital: string | null;
     return () => { active=false; window.clearInterval(timer); window.removeEventListener('focus',load) }
   }, [hospital, day, start, end, past, key, limit, revision])
   const current = snapshot?.key === key ? snapshot : undefined
-  return <section className="panel my-trips"><h1>배차목록</h1>
-    <nav aria-label="배차내역 기간" style={{display:'flex',gap:8,flexWrap:'wrap'}}>{dispatchPeriods.map(p=><button key={p} type="button" aria-pressed={period===p} className={p===period?'primary-button':'subtle-button'} onClick={()=>{setPeriod(p);setLimit(40)}}>{p}</button>)}</nav>
-    {past ? <label>조회 연월 <input type="month" value={month} max={day.slice(0,7)} onChange={e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) && e.target.value<=day.slice(0,7)){setMonth(e.target.value);setLimit(40)}}}/></label> : <h2>{koreaDay(new Date(start))}</h2>}
+  return <section className="hospital-dispatch"><h1>배차목록</h1>
+    <nav aria-label="배차내역 기간" className="dispatch-periods">{dispatchPeriods.map(p=><button key={p} type="button" aria-pressed={period===p} onClick={()=>{setPeriod(p);setLimit(40)}}>{p}</button>)}</nav>
+    <div className="dispatch-date">{past ? <label>조회 연월 <input type="month" value={month} max={day.slice(0,7)} onChange={e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) && e.target.value<=day.slice(0,7)){setMonth(e.target.value);setLimit(40)}}}/></label> : <h2>{new Date(start).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'})}</h2>}</div>
     {failure===key && <p role="alert">배차목록을 갱신하지 못했습니다. 연결 후 자동으로 다시 조회합니다.</p>}
-    {!hospital ? <p>병원 계정 연결을 확인해 주세요.</p> : !current ? !failure && <p>불러오는 중…</p> : !current.rows.length ? <p>선택한 기간에 배차된 예약이 없습니다.</p> : current.rows.map(r=><article className="trip-card" key={r.id}>
-      <span className={'status-pill status-'+r.status}>{statusLabels[r.status]}</span>
-      <h3>{formatScheduledAt(r.scheduled_at)} · {patientNameFromNote(r.requested_note) || '환자명 미등록'}</h3>
-      <dl className="driver-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
+    {!hospital ? <p>병원 계정 연결을 확인해 주세요.</p> : !current ? !failure && <p>불러오는 중…</p> : !current.rows.length ? <p>선택한 기간에 배차된 예약이 없습니다.</p> : current.rows.map(r=><article className="dispatch-entry" key={r.id}>
+      <header><time dateTime={r.scheduled_at}>{new Date(r.scheduled_at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time>
+        <h3>{patientNameFromNote(r.requested_note) || '환자명 미등록'}</h3><span className={'status-pill status-'+r.status}>{statusLabels[r.status]}</span></header>
+      {past && <p className="dispatch-record-date">{koreaDay(r.scheduled_at)}</p>}
+      <dl className="dispatch-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
       <small>예약 #{r.id.slice(0,8).toUpperCase()}</small></article>)}
     {current?.more && <button type="button" className="subtle-button" onClick={()=>setLimit(v=>v+40)}>더 보기</button>}
   </section>
@@ -1659,7 +1660,7 @@ function App() {
 
         <div className="page-wrap">
           {tripLinkNotice && profileRole === 'admin' && <p role="status" className="form-error">{tripLinkNotice}</p>}
-          {['hospital_admin','hospital_staff'].includes(profileRole) && <nav className="driver-view-tabs" aria-label="병원 배차 메뉴">
+          {['hospital_admin','hospital_staff'].includes(profileRole) && <nav className="hospital-page-nav" aria-label="병원 배차 메뉴">
             {hospitalNav.map(item => <button key={item.label} type="button" aria-pressed={hospitalPage === item.label} onClick={() => setHospitalPage(item.label)}><Icon name={item.icon} size={22} /><span>{item.label}</span></button>)}
           </nav>}
           {profileRole === 'admin' && ['금일운행', '명일운행계획', '운행기록조회'].includes(activePage) && <nav className="driver-view-tabs" aria-label="기사 운행 메뉴"><button type="button" aria-pressed={activePage === '금일운행'} onClick={() => setActivePage('금일운행')}><Icon name="ambulance" size={25} /><span>금일운행</span></button><button type="button" aria-pressed={activePage === '명일운행계획'} onClick={() => setActivePage('명일운행계획')}><Icon name="calendar" size={25} /><span>명일운행계획</span></button><button type="button" aria-pressed={activePage === '운행기록조회'} onClick={() => setActivePage('운행기록조회')}><Icon name="history" size={25} /><span>운행기록조회</span></button></nav>}
