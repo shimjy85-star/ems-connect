@@ -954,6 +954,29 @@ function MobileAppTools() {
   </section>
 }
 
+type RideRecord = Pick<ReservationRow, 'id' | 'scheduled_at' | 'departure_address' | 'destination_address'>
+
+function patientKey(note: string | null) {
+  const name = patientNameFromNote(note).normalize('NFC')
+  const phone = note?.match(/^보호자 연락처:[ \t]*([^\r\n]*)/m)?.[1].replace(/\D/g, '')
+  return name && phone ? JSON.stringify([name, phone]) : ''
+}
+
+function RideName({ note, history }: { note: string | null; history?: RideRecord[] }) {
+  const [open, setOpen] = useState(false)
+  const name = patientNameFromNote(note) || '환자명 확인 필요'
+  if (!history?.length) return <h2>{name}</h2>
+  return <div style={{ position: 'relative' }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+    <h2><button type="button" aria-expanded={open} aria-label={name + ' 탑승 ' + history.length + '회, 이용 내역'}
+      style={{ font: 'inherit', fontWeight: 800, color: 'inherit', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+      onClick={() => setOpen(v => !v)}><u>{name}</u><sup style={{ fontSize: '0.65em', marginLeft: 3 }}>{history.length}</sup></button></h2>
+    {open && <section aria-label="이전 이용 내역" tabIndex={0} style={{ position: 'absolute', zIndex: 5, width: 'min(16rem, 70vw)', maxHeight: '16rem', overflowY: 'auto', padding: '0.8rem', background: 'white', color: '#172638', border: '1px solid #ccd5de', borderRadius: 12, boxShadow: '0 4px 16px #0002' }}>
+      {history.map(ride => <p key={ride.id}><strong>{koreaDay(ride.scheduled_at)}</strong><br/>출발지 {ride.departure_address}<br/>목적지 {ride.destination_address}</p>)}
+    </section>}
+  </div>
+}
+
 function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: string; onChanged: () => void; refreshToken: number; future?: boolean }) {
   const [day, setDay] = useState(() => koreaDay())
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -961,6 +984,35 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [refresh, setRefresh] = useState(0)
+  const [history, setHistory] = useState(new Map<string, RideRecord[]>())
+  const [historyError, setHistoryError] = useState(false)
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    let active = true
+    async function load() {
+      const groups = new Map<string, RideRecord[]>()
+      for (let offset = 0; active; offset += 500) {
+        const { data, error } = await client!.from('reservations')
+          .select('id,scheduled_at,departure_address,destination_address,requested_note')
+          .eq('driver_id', userId).eq('status', 'completed')
+          .order('scheduled_at', { ascending: false }).order('id').range(offset, offset + 499)
+        if (!active) return
+        if (error) throw error
+        for (const { requested_note, ...ride } of data) {
+          const key = patientKey(requested_note)
+          if (!key) continue
+          const records = groups.get(key)
+          if (records) records.push(ride)
+          else groups.set(key, [ride])
+        }
+        if (data.length < 500) break
+      }
+      if (active) { setHistory(groups); setHistoryError(false) }
+    }
+    void load().catch(() => { if (active) setHistoryError(true) })
+    return () => { active = false }
+  }, [userId, refreshToken, refresh])
   const [limit, setLimit] = useState(50)
   useEffect(() => {
     let active = true
@@ -993,11 +1045,12 @@ function MyTrips({ userId, onChanged, refreshToken, future = false }: { userId: 
   return <section className="panel my-trips"><h1>{future ? '명일운행계획' : '금일운행'} · 71나9090</h1><p>{future ? '내일과 이후 배차된 일정입니다. 가까운 날짜부터 표시하며 운행 당일에는 금일운행에 자동 표시됩니다.' : `${day} · 출발시각이 늦은 운행부터 표시합니다. 완료 건은 운행기록조회에서 확인하세요.`}</p>
     <details className="driver-settings"><summary>앱 설치 · 알림 설정</summary><MobileAppTools /></details>
     <button type="button" className="subtle-button" onClick={() => setRefresh(v => v + 1)}>새로고침</button>
+    {historyError && <p role="alert">탑승 이력을 확인할 수 없습니다. 새로고침해 주세요.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p>불러오는 중…</p> : !rows.length && !error ? <p>{future ? '내일 이후 배정된 운행이 없습니다.' : '현재 배정된 운행이 없습니다.'}</p> : rows.map((r,index) => <div key={r.id}>
       {future && (index === 0 || koreaDay(rows[index-1].scheduled_at) !== koreaDay(r.scheduled_at)) && <h2 className="trip-plan-date">{new Date(r.scheduled_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'})}</h2>}
       <article className="trip-card">
-      <header className="driver-card-header"><span className={`status-pill status-${r.status}`}>{r.status === 'in_progress' ? r.trip_phase === 'moving' ? '이동중' : '이송중' : statusLabels[r.status]}</span><span className="driver-reference">#{r.id.slice(0, 8).toUpperCase()}</span><div className="driver-name-row"><h2>{patientNameFromNote(r.requested_note) || '환자명 확인 필요'}</h2><button type="button" aria-expanded={!isCollapsed(r.id)} aria-controls={`trip-info-${r.id}`} onClick={() => setCollapsed(current=>({...current,[r.id]:!(current[r.id] ?? future)}))}>{isCollapsed(r.id)?'펼치기':'접기'}</button></div><p className="driver-departure-time"><span>출발 시각</span><strong>{formatScheduledAt(r.scheduled_at)}</strong></p></header>
+      <header className="driver-card-header"><span className={`status-pill status-${r.status}`}>{r.status === 'in_progress' ? r.trip_phase === 'moving' ? '이동중' : '이송중' : statusLabels[r.status]}</span><span className="driver-reference">#{r.id.slice(0, 8).toUpperCase()}</span><div className="driver-name-row"><RideName note={r.requested_note} history={history.get(patientKey(r.requested_note))} /><button type="button" aria-expanded={!isCollapsed(r.id)} aria-controls={`trip-info-${r.id}`} onClick={() => setCollapsed(current=>({...current,[r.id]:!(current[r.id] ?? future)}))}>{isCollapsed(r.id)?'펼치기':'접기'}</button></div><p className="driver-departure-time"><span>출발 시각</span><strong>{formatScheduledAt(r.scheduled_at)}</strong></p></header>
       <div id={`trip-info-${r.id}`} hidden={isCollapsed(r.id)}>
       <dl className="driver-route"><div><dt>출발지</dt><dd>{r.departure_address}</dd></div><div><dt>목적지</dt><dd>{r.destination_address}</dd></div></dl>
       <section className="driver-information" aria-label="환자 및 이송 정보"><h3>연락처 · 이송 정보</h3><dl><div className="driver-phone"><dt>보호자 연락처</dt><dd><GuardianPhone note={r.requested_note} /></dd></div><div><dt>운행 유형</dt><dd>{r.trip_type === 'round_trip' ? '왕복' : r.trip_type === 'one_way' ? '편도' : '확인 필요'}</dd></div><div><dt>현장 대기</dt><dd>{r.waiting_required ? `필요 · ${r.waiting_minutes ?? 0}분` : r.waiting_required === false ? '없음' : '확인 필요'}</dd></div><div className={noteValue(r.requested_note, '감염 여부') !== '없음' ? 'driver-caution' : ''}><dt>감염 여부</dt><dd>{noteValue(r.requested_note, '감염 여부') || '확인 필요'}</dd></div><div className={noteValue(r.requested_note, '산소 사용 여부') === '필요' ? 'driver-caution' : ''}><dt>산소</dt><dd>{noteValue(r.requested_note, '산소 사용 여부') || '확인 필요'}</dd></div><div><dt>동승</dt><dd>{noteValue(r.requested_note, '동승 여부') || '확인 필요'}</dd></div></dl></section>
