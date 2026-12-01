@@ -1,3 +1,4 @@
+import { departureIso, koreaTime, slots } from './lib/departureTime'
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from './lib/supabase'
 
@@ -9,7 +10,16 @@ type EditableReservation = {
 }
 type Change = { id: string; kind: string; proposed: Record<string, unknown>; reason: string; state: string; created_at: string }
 const labels: Record<string, string> = { departure_address: '출발지', destination_address: '목적지', scheduled_at: '출발 시각', trip_type: '운행 유형', waiting_required: '현장 대기', waiting_minutes: '대기 시간(분)', requested_note: '환자 및 요청 정보' }
-const localTime = (value: string) => { const d = new Date(value); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
+export function DepartureFields({value,onChange}:{value:string;onChange:(value:string)=>void}) {
+  const [day='',time=''] = value.split('T')
+  return <div className="form-field"><span>출발 시각 <b>필수</b></span>
+    <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+      <input aria-label="출발 날짜" required type="date" value={day} style={{flex:'1 1 130px'}} onChange={e=>onChange(e.target.value+'T'+time)} />
+      <select aria-label="출발 시간" required value={slots.includes(time)?time:''} style={{flex:'1 1 90px'}} onChange={e=>onChange(day+'T'+e.target.value)}>
+        <option value="">시간 선택</option>{slots.map(s=><option key={s}>{s}</option>)}
+      </select>
+    </div></div>
+}
 const display = (key: string, value: unknown) => key === 'scheduled_at' ? new Date(String(value)).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : value === 'round_trip' ? '왕복' : value === 'one_way' ? '편도' : typeof value === 'boolean' ? value ? '필요' : '불필요' : String(value ?? '')
 
 export function ReservationChanges({ reservation: r, admin, onChanged }: { reservation: EditableReservation; admin: boolean; onChanged: () => void }) {
@@ -43,14 +53,15 @@ export function ReservationChanges({ reservation: r, admin, onChanged }: { reser
   }, [r.id, revision])
   function open(next: 'edit' | 'cancel') {
     setVersion(r.updated_at); setReason(''); setError(''); setNotice(''); setMode(next)
-    setDraft({ departure_address: r.departure_address, destination_address: r.destination_address, scheduled_at: localTime(r.scheduled_at), trip_type: r.trip_type || 'one_way', waiting_required: r.waiting_required ?? false, waiting_minutes: r.waiting_minutes ?? 0, requested_note: r.requested_note || '' })
+    setDraft({ departure_address: r.departure_address, destination_address: r.destination_address, scheduled_at: koreaTime(Date.parse(r.scheduled_at)), trip_type: r.trip_type || 'one_way', waiting_required: r.waiting_required ?? false, waiting_minutes: r.waiting_minutes ?? 0, requested_note: r.requested_note || '' })
   }
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!supabase || busy || !mode) return
     setBusy(true); setError('')
     try {
-      const proposed = mode === 'cancel' ? {} : { ...draft, scheduled_at: new Date(draft.scheduled_at).toISOString(), waiting_minutes: draft.waiting_required ? draft.waiting_minutes : 0 }
+      if (mode === 'edit' && (!departureIso(draft.scheduled_at) || Date.parse(departureIso(draft.scheduled_at)) <= Date.now())) throw new Error('현재 이후의 정각 또는 30분을 선택해 주세요.')
+      const proposed = mode === 'cancel' ? {} : { ...draft, scheduled_at: departureIso(draft.scheduled_at), waiting_minutes: draft.waiting_required ? draft.waiting_minutes : 0 }
       const result = await supabase.rpc('submit_reservation_change', { p_id: r.id, p_version: version, p_kind: mode, p_data: proposed, p_reason: reason.trim() })
       if (result.error) throw new Error(result.error.message)
       setNotice(needsApproval ? '관리자에게 요청했습니다. 승인 전까지 기존 예약이 유지됩니다.' : '예약에 반영했습니다.')
@@ -82,7 +93,7 @@ export function ReservationChanges({ reservation: r, admin, onChanged }: { reser
       {mode === 'edit' && <div className="form-grid">
         <label>출발지<input required maxLength={300} value={draft.departure_address} onChange={e => setDraft({ ...draft, departure_address: e.target.value })} /></label>
         <label>목적지<input required maxLength={300} value={draft.destination_address} onChange={e => setDraft({ ...draft, destination_address: e.target.value })} /></label>
-        <label>출발 시각<input required type="datetime-local" value={draft.scheduled_at} onChange={e => setDraft({ ...draft, scheduled_at: e.target.value })} /></label>
+        <DepartureFields value={draft.scheduled_at} onChange={scheduled_at => setDraft({ ...draft, scheduled_at })} />
         <label>운행 유형<select value={draft.trip_type} onChange={e => setDraft({ ...draft, trip_type: e.target.value })}><option value="one_way">편도</option><option value="round_trip">왕복</option></select></label>
         <label>현장 대기<input type="checkbox" checked={draft.waiting_required} onChange={e => setDraft({ ...draft, waiting_required: e.target.checked })} /></label>
         {draft.waiting_required && <label>대기 시간(분)<input required type="number" min={0} max={1440} value={draft.waiting_minutes} onChange={e => setDraft({ ...draft, waiting_minutes: Number(e.target.value) })} /></label>}
