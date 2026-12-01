@@ -400,7 +400,7 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
   const [profiles, setProfiles] = useState<ApprovalProfile[]>([])
   const [hospitals, setHospitals] = useState<HospitalOption[]>([])
   const [selectedHospitals, setSelectedHospitals] = useState<Record<string, string>>({})
-  const [selectedRoles, setSelectedRoles] = useState<Record<string, 'hospital_admin' | 'hospital_staff'>>({})
+  const [selectedRoles, setSelectedRoles] = useState<Record<string, 'hospital_admin' | 'hospital_staff' | 'admin'>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState('')
   const [copiedProfileId, setCopiedProfileId] = useState('')
@@ -411,8 +411,8 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     if (!supabase) return
     return Promise.all([
       supabase.from('profiles').select('id, full_name, role, hospital_id, is_active, created_at, approved_at')
-        .neq('role', 'admin').order('created_at', { ascending: true }),
-      supabase.from('hospitals').select('id, name, is_active').order('name'),
+        .order('created_at', { ascending: true }),
+      supabase.from('hospitals').select('id, name, is_active, other_member_id').order('name'),
     ]).then(([profileResult, hospitalResult]) => {
       if (profileResult.error || hospitalResult.error) {
         setError('가입 신청을 불러오지 못했습니다. 관리자 권한과 기존 RLS 설정을 확인해 주세요.')
@@ -423,9 +423,9 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
       const nextProfiles = (profileResult.data ?? []) as ApprovalProfile[]
       const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
       setApproved(nextProfiles.filter(p => p.hospital_id).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
-      setProfiles(nextProfiles.filter(p => !p.hospital_id && p.is_active))
+      setProfiles(nextProfiles.filter(p => !p.hospital_id && p.is_active && p.role !== 'admin'))
       setHospitalNames(Object.fromEntries(nextHospitals.map(h => [h.id,h.name])))
-      setHospitals((hospitalResult.data ?? []).filter(h => h.is_active))
+      setHospitals((hospitalResult.data ?? []).filter(h => h.is_active && !h.other_member_id))
       setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
       setSelectedRoles((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? 'hospital_staff'])))
       setLoading(false)
@@ -472,13 +472,12 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     setBusyId(profile.id)
     setError('')
     setNotice('')
-    const { data: approvedProfile, error: updateError } = await supabase.from('profiles').update({
-      hospital_id: hospitalId,
-      role: selectedRoles[profile.id] ?? 'hospital_staff',
-      is_active: true,
-    }).eq('id', profile.id).is('hospital_id', null).select('id').maybeSingle()
-    if (updateError || !approvedProfile) {
-      setError('승인하지 못했습니다. 기존 profiles 관리자 정책을 확인해 주세요.')
+    const { error: updateError } = await supabase.rpc('approve_membership', {
+      p_member: profile.id, p_hospital: hospitalId === 'other' ? null : hospitalId,
+      p_role: selectedRoles[profile.id] ?? 'hospital_staff',
+    })
+    if (updateError) {
+      setError(updateError.message)
       setBusyId('')
       return
     }
@@ -491,38 +490,36 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
   return (
     <>
       <section className="page-heading reservation-page-heading">
-        <div><p className="eyebrow">PLATFORM ADMIN</p><h1>가입 신청 승인</h1><p className="heading-subtitle">병원 정보가 아직 연결되지 않은 계정을 검토합니다.</p></div>
+        <div><p className="eyebrow">PLATFORM ADMIN</p><h1>가입 신청 승인</h1><p className="heading-subtitle">가입 신청자의 소속과 권한을 선택해 승인합니다.</p></div>
         <button className="form-cancel-button" type="button" onClick={() => { setLoading(true); void loadApprovals() }}>새로고침</button>
       </section>
       <nav aria-label="가입 승인 메뉴">
         <button type="button" className={historyOpen ? 'form-cancel-button' : 'primary-button'} aria-pressed={!historyOpen} onClick={() => setHistoryOpen(false)}>승인 대기 ({profiles.length})</button>
         <button type="button" className={historyOpen ? 'primary-button' : 'form-cancel-button'} aria-pressed={historyOpen} onClick={() => setHistoryOpen(true)}>가입승인 내역 ({approved.length})</button>
       </nav>
-      {!historyOpen && <div className="connection-banner"><span className="connection-indicator" /><div className="connection-copy"><strong>승인 기준</strong><span>기존 스키마에는 별도 승인 상태가 없어 hospital_id가 비어 있는 프로필을 대기 신청으로 표시합니다. 신청자 이메일은 profiles에 저장되지 않습니다.</span></div></div>}
       {notice && <div className="success-banner" role="status"><span>✓</span>{notice}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
       <section className="panel reservation-management-panel approval-panel">
         {loading ? <div className="table-empty"><strong>가입 신청을 불러오고 있습니다…</strong></div>
           : historyOpen ? <div className="approval-list">
               <h2>가입승인 내역</h2>
-              {approved.length === 0 && !error && <p>승인된 병원 회원이 없습니다.</p>}
+              {approved.length === 0 && !error && <p>승인된 회원이 없습니다.</p>}
               {approved.map(p => <article className="approval-card" key={p.id}><div className="approval-person">
                 <strong>{p.full_name || '이름 미등록'}</strong>
-                <span>{hospitalNames[p.hospital_id!] || '병원 정보 없음'} · {p.role === 'hospital_admin' ? '병원 관리자' : '병원 담당자'}</span>
+                <span>{hospitalNames[p.hospital_id!] || '소속 정보 없음'} · {p.role === 'admin' ? '관리자' : p.role === 'hospital_admin' ? '병원 관리자' : '병원 담당자'}</span>
                 <span>{p.approved_at ? '승인 일시 ' + new Date(p.approved_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기존 회원 · 승인 일시 미기록'}</span>
               </div><button type="button" className="form-cancel-button" style={{ marginInlineStart: 'auto', justifySelf: 'end' }}
                 disabled={Boolean(busyId)} onClick={() => void cancelApproval(p)}>가입취소</button></article>)}
             </div> : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>가입이 접수되면 여기에 표시됩니다.</span></div>
             : <>
-              {hospitals.length === 0 && <div className="form-info-banner"><span className="connection-indicator" /><span>활성 병원이 없습니다. 병원 정보를 먼저 등록해야 신청을 승인할 수 있습니다.</span></div>}
               <div className="approval-list">
                 {profiles.map((profile) => (
                   <article className="approval-card" key={profile.id}>
                     <div className="approval-person"><strong>{profile.full_name || '이름 미등록'}</strong><span>{profile.is_active ? '승인 대기' : '비활성 계정'} · {new Date(profile.created_at).toLocaleDateString('ko-KR')}</span><div className="approval-id-row"><code>{profile.id}</code><button className="copy-id-button" type="button" onClick={() => void handleCopyProfileId(profile.id)}>{copiedProfileId === profile.id ? '복사됨' : 'UID 복사'}</button></div></div>
                     <div className="approval-controls">
-                      <label><span>병원</span><select value={selectedHospitals[profile.id] ?? ''} onChange={(event) => setSelectedHospitals((current) => ({ ...current, [profile.id]: event.target.value }))} disabled={!hospitals.length}><option value="">병원 선택</option>{hospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}</select></label>
-                      <label><span>권한</span><select value={selectedRoles[profile.id] ?? 'hospital_staff'} onChange={(event) => setSelectedRoles((current) => ({ ...current, [profile.id]: event.target.value as 'hospital_admin' | 'hospital_staff' }))}><option value="hospital_staff">병원 담당자</option><option value="hospital_admin">병원 관리자</option></select></label>
-                      <button className="primary-button" type="button" onClick={() => void handleApprove(profile)} disabled={!hospitals.length || !selectedHospitals[profile.id] || busyId === profile.id}>{busyId === profile.id ? '승인 중…' : '승인'}</button>
+                      <label><span>소속</span><select value={selectedHospitals[profile.id] ?? ''} onChange={(event) => setSelectedHospitals((current) => ({ ...current, [profile.id]: event.target.value }))}><option value="">소속 선택</option>{hospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}<option value="other">기타</option></select></label>
+                      <label><span>권한</span><select value={selectedRoles[profile.id] ?? 'hospital_staff'} onChange={(event) => setSelectedRoles((current) => ({ ...current, [profile.id]: event.target.value as 'hospital_admin' | 'hospital_staff' | 'admin' }))}><option value="hospital_staff">병원 담당자</option><option value="hospital_admin">병원 관리자</option><option value="admin">관리자</option></select></label>
+                      <button className="primary-button" type="button" onClick={() => void handleApprove(profile)} disabled={!selectedHospitals[profile.id] || busyId === profile.id}>{busyId === profile.id ? '승인 중…' : '승인'}</button>
                     </div>
                   </article>
                 ))}
