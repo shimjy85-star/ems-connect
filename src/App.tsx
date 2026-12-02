@@ -580,7 +580,7 @@ function HospitalTransferHistory({ refreshToken }: { refreshToken: number }) {
 
         const allRows: HospitalHistoryRow[] = []
         for (let offset = 0; offset < 10_000; offset += 1_000) {
-          const { data, error: reservationError } = await client.from('reservations')
+          const { data, error: reservationError } = await client.from('transfer_reporting')
             .select(`${reservationColumns}, hospital_id`)
             .gte('scheduled_at', new Date(weekStartTimestamp).toISOString()).lt('scheduled_at', new Date(weekEndTimestamp).toISOString())
             .order('scheduled_at', { ascending: true }).range(offset, offset + 999)

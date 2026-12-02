@@ -17,15 +17,15 @@ export function MonthlyHospitalTrips({ refresh, connected }: { refresh: number; 
       const end = new Date(Date.UTC(year, number, 1, -9)).toISOString()
       const counts = new Map<string, Total>()
       for (let offset = 0; ; offset += 500) {
-        const { data, error } = await client!.from('reservations')
-          .select('hospital_id,hospitals(name)').eq('status', 'completed')
+        const { data, error } = await client!.from('transfer_reporting')
+          .select('hospital_id,hospital_name').eq('status', 'completed')
           .gte('scheduled_at', start).lt('scheduled_at', end).order('id')
           .range(offset, offset + 499).abortSignal(controller.signal)
-          .returns<{ hospital_id: string; hospitals: { name: string } | null }[]>()
+          .returns<{ hospital_id: string; hospital_name: string | null }[]>()
         if (controller.signal.aborted) return
         if (error) throw error
         for (const row of data ?? []) {
-          const total = counts.get(row.hospital_id) ?? { id: row.hospital_id, name: row.hospitals?.name ?? '소속 미확인', count: 0 }
+          const total = counts.get(row.hospital_id) ?? { id: row.hospital_id, name: row.hospital_name ?? '소속 미확인', count: 0 }
           total.count++
           counts.set(row.hospital_id, total)
         }
