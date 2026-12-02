@@ -19,6 +19,9 @@ declare
   category uuid;
 begin
   if coalesce(label,'')='' then return null; end if;
+  if regexp_replace(label,'[[:space:]]','','g')='시티요양병원' then
+    label := '죽도시티요양병원';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(regexp_replace(label,'[[:space:]]','','g'),0));
   select id into category from public.hospitals
   where other_member_id is null and regexp_replace(name,'[[:space:]]','','g')=regexp_replace(label,'[[:space:]]','','g')

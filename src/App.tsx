@@ -575,7 +575,7 @@ function HospitalTransferHistory({ refreshToken }: { refreshToken: number }) {
     let active = true
     const loadWeek = async () => {
       try {
-        const hospitalResult = await client.from('hospitals').select('id, name').order('name')
+        const hospitalResult = await client.from('hospitals').select('id, name, other_member_id').order('name')
         if (hospitalResult.error) throw hospitalResult.error
 
         const allRows: HospitalHistoryRow[] = []
@@ -592,8 +592,13 @@ function HospitalTransferHistory({ refreshToken }: { refreshToken: number }) {
         }
 
         if (!active) return
-        setHospitals((hospitalResult.data ?? []) as HospitalOption[])
-        setReservations(allRows)
+        const directory = hospitalResult.data ?? []
+        const privateIds = new Set(directory.filter(h => h.other_member_id).map(h => h.id))
+        const lanes = directory.filter(h => !h.other_member_id).map(({ id, name }) => ({ id, name }))
+        const groupedRows = allRows.map(row => privateIds.has(row.hospital_id) ? { ...row, hospital_id: 'other' } : row)
+        if (groupedRows.some(row => row.hospital_id === 'other')) lanes.push({ id: 'other', name: '기타' })
+        setHospitals(lanes)
+        setReservations(groupedRows)
       } catch {
         if (!active) return
         setError('병원별 이송 내역을 불러오지 못했습니다. 관리자 예약 조회 권한과 기존 RLS 설정을 확인해 주세요.')
