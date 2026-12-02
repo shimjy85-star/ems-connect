@@ -405,7 +405,7 @@ td { border-top: 1px solid #edf0f3; }
   --entry-paper: #f7f6f1;
   --entry-ink: #183332;
   --entry-muted: #526260;
-  --entry-line: #b6bfba;
+  --entry-line: #737f79;
   --entry-signal: #bb502b;
   background: var(--entry-paper);
   color: var(--entry-ink);
@@ -429,3 +429,4 @@ td { border-top: 1px solid #edf0f3; }
   .entry-identity br { display: none; }
   .entry-identity br::after { content: ' '; }
 }
+html:has(.dispatch-entry), body:has(.dispatch-entry), #root:has(.dispatch-entry) { min-width: 0; overflow-x: clip; }
