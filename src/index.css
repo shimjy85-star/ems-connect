@@ -1,5 +1,8 @@
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+
 :root {
-  font-family: 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --app-font: 'Pretendard Variable', 'Malgun Gothic', system-ui, sans-serif;
+  font-family: var(--app-font);
   color: #344354;
   background: #f5f7f9;
   font-synthesis: none;

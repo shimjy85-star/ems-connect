@@ -1,6 +1,6 @@
 .boss-app { background: #edf2f7; }
-.boss-screen { max-width: 760px; margin: auto; padding: 20px 16px 40px; color: #142d43; font-family: system-ui, sans-serif; font-size: 20px; line-height: 1.6; }
-.boss-screen button { min-height: 60px; padding: 12px 18px; border: 2px solid #435b70; border-radius: 12px; font: 700 20px/1.4 system-ui,sans-serif; color: #18344d; background: white; cursor: pointer; }
+.boss-screen { max-width: 760px; margin: auto; padding: 20px 16px 40px; color: #142d43; font-family: var(--app-font); font-size: 20px; line-height: 1.6; }
+.boss-screen button { min-height: 60px; padding: 12px 18px; border: 2px solid #435b70; border-radius: 12px; font: 700 20px/1.4 var(--app-font); color: #18344d; background: white; cursor: pointer; }
 .boss-screen button:disabled { opacity: .5; cursor: default; }
 .boss-screen button:focus-visible,.boss-screen a:focus-visible { outline: 4px solid #d58a00; outline-offset: 4px; }
 .boss-header,.boss-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
@@ -77,3 +77,7 @@
 .boss-dispatch-screen .boss-primary { background: var(--entry-ink); border-color: var(--entry-ink); }
 .boss-dispatch-screen .boss-confirm { border-color: var(--entry-ink); }
 .boss-dispatch-screen .boss-updated { color: var(--entry-muted); }
+
+.boss-card .boss-time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 32px; line-height: 1.2; }
+.boss-time small { font-size: 17px; font-weight: 550; color: var(--entry-muted); }
+.boss-card dl dd, .boss-history-card dl dd { font-weight: 600; }
