@@ -442,3 +442,19 @@ html:has(.dispatch-entry), body:has(.dispatch-entry), #root:has(.dispatch-entry)
 .reservation-workspace-grid .management-table td { font-size: 14px; }
 .reservation-workspace-grid .primary-button { background: var(--entry-ink); }
 .reservation-workspace-grid .table-wrap { max-width: 100%; overflow-x: auto; }
+
+.stats-grid.dashboard-three { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.monthly-trips { padding: clamp(14px, 2vw, 24px); margin-bottom: 18px; }
+.monthly-trips header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.monthly-trips h2 { margin: 0; font-size: 20px; }
+.monthly-trips p { color: var(--entry-muted); }
+.monthly-trips input { font: inherit; padding: 6px; }
+.monthly-trips ul { list-style: none; padding: 0; }
+.monthly-trips li { display: grid; grid-template-columns: minmax(65px, 1fr) 2fr auto; gap: 10px; align-items: center; margin: 12px 0; overflow-wrap: anywhere; }
+.trip-bar-track { background: var(--entry-paper); }
+.trip-bar-track i { display: block; height: 12px; background: var(--entry-ink); }
+@media (max-width: 560px) {
+  .dashboard-three { gap: 4px; }
+  .dashboard-three .stat-card { min-width: 0; padding: 9px 5px; }
+  .dashboard-three .stat-more { display: none; }
+}

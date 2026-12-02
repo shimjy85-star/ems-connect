@@ -1,3 +1,4 @@
+import { MonthlyHospitalTrips } from './MonthlyHospitalTrips'
 import { DriverGps, HospitalGps } from './TripGps'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -26,7 +27,7 @@ const mainNav: NavItem[] = [
 
 const hospitalNav: NavItem[] = [mainNav[1]]
 
-type StatKey = 'today' | 'pending' | 'confirmed' | 'inProgress' | 'availableVehicles'
+type StatKey = 'today' | 'pending' | 'confirmed' | 'inProgress'
 
 type DashboardStat = {
   key: StatKey
@@ -47,7 +48,6 @@ const adminStats: DashboardStat[] = [
   { key: 'today', label: '오늘 예약', icon: 'calendar', tone: 'blue', unit: '건' },
   { key: 'pending', label: '배차 대기', icon: 'dispatch', tone: 'orange', unit: '건' },
   { key: 'inProgress', label: '운행 중', icon: 'route', tone: 'teal', unit: '건' },
-  { key: 'availableVehicles', label: '운용 가능 차량', icon: 'vehicle', tone: 'purple', unit: '대' },
 ]
 
 type ReservationStatus = 'requested' | 'approval_pending' | 'confirmed' | 'external_dispatch' | 'in_progress' | 'completed' | 'rejected' | 'cancelled'
@@ -1100,7 +1100,7 @@ function App() {
   const [loadMoreError, setLoadMoreError] = useState('')
   const [nextReservation, setNextReservation] = useState<ReservationRow | null>(null)
   const [upcomingError, setUpcomingError] = useState(false)
-  const [reservationCounts, setReservationCounts] = useState({ today: null as number | null, pending: null as number | null, confirmed: null as number | null, inProgress: null as number | null, availableVehicles: null as number | null })
+  const [reservationCounts, setReservationCounts] = useState({ today: null as number | null, pending: null as number | null, confirmed: null as number | null, inProgress: null as number | null })
   const [reservationLoading, setReservationLoading] = useState(false)
   const [reservationError, setReservationError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
@@ -1174,7 +1174,7 @@ function App() {
         setReservations([])
         setNextReservation(null)
         setUpcomingError(false)
-        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null, availableVehicles: null })
+        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null })
         setReservationLoading(false)
         return
       }
@@ -1192,7 +1192,7 @@ function App() {
         setReservations([])
         setNextReservation(null)
         setUpcomingError(false)
-        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null, availableVehicles: null })
+        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null })
         setReservationLoading(false)
         return
       }
@@ -1201,7 +1201,7 @@ function App() {
         setReservations([])
         setNextReservation(null)
         setUpcomingError(false)
-        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null, availableVehicles: null })
+        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null })
         setReservationLoading(false)
         return
       }
@@ -1220,7 +1220,7 @@ function App() {
         setReservations([])
         setNextReservation(null)
         setUpcomingError(false)
-        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null, availableVehicles: null })
+        setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null })
         setReservationLoading(false)
         return
       }
@@ -1246,18 +1246,12 @@ function App() {
         client.from('reservations').select('id', { count: 'exact', head: true }).eq('status', 'in_progress'),
       ])
 
-      let availableVehicles: number | null = null
-      if (profile?.role === 'admin') {
-        const vehicleResult = await client.from('vehicles').select('id', { count: 'exact', head: true }).eq('status', 'available')
-        if (!vehicleResult.error) availableVehicles = vehicleResult.count ?? 0
-      }
       if (!active) return
       setReservationCounts({
         today: todayResult.error ? null : todayResult.count ?? 0,
         pending: pendingResult.error ? null : pendingResult.count ?? 0,
         confirmed: confirmedResult.error ? null : confirmedResult.count ?? 0,
         inProgress: inProgressResult.error ? null : inProgressResult.count ?? 0,
-        availableVehicles,
       })
       setReservationLoading(false)
     }
@@ -1439,7 +1433,7 @@ function App() {
     setUpcomingError(false)
     setReservationError('')
     setReservationLoading(false)
-    setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null, availableVehicles: null })
+    setReservationCounts({ today: null, pending: null, confirmed: null, inProgress: null })
   }
 
   const sidebarNav = dashboardIsAdmin ? mainNav : hospitalNav
@@ -1523,11 +1517,9 @@ function App() {
                 <div>
                   <p className="eyebrow">EMS CONNECT · OPERATIONS OVERVIEW</p>
                   <h1>안녕하세요, {session ? profileName : '병원 담당자'}님 <span className="wave">✦</span></h1>
-                  <p className="heading-subtitle">{dashboardIsAdmin ? '가입 신청과 이송 운영 현황을 확인하세요.' : '새 이송을 신청하고 예약 진행 상태를 확인하세요.'}</p>
+                  <p className="heading-subtitle">{dashboardIsAdmin ? '오늘 예약과 이송 운영 현황을 확인하세요.' : '새 이송을 신청하고 예약 진행 상태를 확인하세요.'}</p>
                 </div>
-                <button className="primary-button" type="button" onClick={() => setActivePage(dashboardIsAdmin ? '가입 승인' : '예약 관리')}>
-                  <span className="button-plus">＋</span> {dashboardIsAdmin ? '가입 신청 검토' : '새 예약 신청'}
-                </button>
+
               </section>
 
               <div className={`connection-banner${supabaseConfigured ? ' configured' : ''}`} role="status">
@@ -1539,12 +1531,11 @@ function App() {
             <span className="connection-step">{session ? (profileRole ? roleLabel(profileRole) : '계정 권한 확인 중') : '로그인 정보가 아직 설정되지 않음'}</span>
               </div>
 
-              <section className="stats-grid" aria-label={dashboardIsAdmin ? '운영 현황 요약' : '병원 이송 현황 요약'}>
+              <section className="stats-grid dashboard-three" aria-label={dashboardIsAdmin ? '운영 현황 요약' : '병원 이송 현황 요약'}>
                 {dashboardStats.map((stat) => {
                   const value = reservationCounts[stat.key]
                   const displayValue = !session ? '—' : reservationLoading ? '…' : value === null ? '—' : value
                   const footnote = !session ? 'DB 연결 후 표시됩니다'
-                    : stat.key === 'availableVehicles' && profileRole !== 'admin' ? '관리자 계정에서만 조회 가능'
                       : reservationLoading ? '불러오는 중'
                         : value === null ? '조회 권한 또는 연결 확인 필요' : '허용된 예약 기준'
                   return <article className="stat-card" key={stat.label}>
@@ -1556,26 +1547,7 @@ function App() {
                 })}
               </section>
 
-              <div className="content-grid">
-                <section className="panel dashboard-workflow-panel">
-                  <div className="panel-heading">
-                    <div><h2>{dashboardIsAdmin ? '가입 신청 승인' : '이송 예약 진행 순서'}</h2><p>{dashboardIsAdmin ? '회원의 가입 신청을 검토합니다.' : '신청한 이송 요청의 진행 상태를 확인하세요.'}</p></div>
-                  </div>
-                  <ol className="workflow-steps">
-                    {dashboardIsAdmin ? <>
-                      <li><span>1</span><div><strong>가입자 확인</strong><small>신청자 UID로 등록 정보를 확인합니다.</small></div></li>
-                      <li><span>2</span><div><strong>병원과 권한 선택</strong><small>소속 병원과 병원 담당자 권한을 지정합니다.</small></div></li>
-                      <li><span>3</span><div><strong>승인</strong><small>승인 후 병원 직원이 예약을 신청할 수 있습니다.</small></div></li>
-                    </> : <>
-                      <li><span>1</span><div><strong>이송 예약 신청</strong><small>출발지, 목적지, 희망 일시를 입력합니다.</small></div></li>
-                      <li><span>2</span><div><strong>배차 확인</strong><small>배차 담당자가 요청을 검토하고 결과를 반영합니다.</small></div></li>
-                      <li><span>3</span><div><strong>운행 상태 확인</strong><small>예약 목록에서 접수부터 완료까지 상태를 확인합니다.</small></div></li>
-                    </>}
-                  </ol>
-                  <button className="wide-secondary-button" type="button" onClick={() => setActivePage(dashboardIsAdmin ? '가입 승인' : '예약 관리')}>
-                    {dashboardIsAdmin ? '가입 신청 확인하기' : '예약 목록 보기'} <Icon name="arrow" size={15} />
-                  </button>
-                </section>
+              <MonthlyHospitalTrips refresh={refreshKey} connected={Boolean(session)} />
 
                 <section className="panel next-reservation-panel">
                   <div className="panel-heading">
@@ -1593,7 +1565,6 @@ function App() {
                   </div>}
                   <button className="wide-secondary-button" type="button" onClick={() => setActivePage('예약 관리')}>예약 관리로 이동 <Icon name="arrow" size={15} /></button>
                 </section>
-              </div>
 
               <section className="panel reservations-panel">
                 <div className="panel-heading reservation-heading">
