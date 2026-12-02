@@ -1515,8 +1515,7 @@ function App() {
             <>
               <section className="page-heading">
                 <div>
-                  <p className="eyebrow">EMS CONNECT · OPERATIONS OVERVIEW</p>
-                  <h1>안녕하세요, {session ? profileName : '병원 담당자'}님 <span className="wave">✦</span></h1>
+                  <h1>대시보드</h1>
                   <p className="heading-subtitle">{dashboardIsAdmin ? '오늘 예약과 이송 운영 현황을 확인하세요.' : '새 이송을 신청하고 예약 진행 상태를 확인하세요.'}</p>
                 </div>
 
@@ -1539,7 +1538,7 @@ function App() {
                       : reservationLoading ? '불러오는 중'
                         : value === null ? '조회 권한 또는 연결 확인 필요' : '허용된 예약 기준'
                   return <article className="stat-card" key={stat.label}>
-                    <div className="stat-top"><span className={`stat-icon ${stat.tone}`}><Icon name={stat.icon} size={18} /></span><span className="stat-more">···</span></div>
+                    <div className="stat-top"><span className={`stat-icon ${stat.tone}`}><Icon name={stat.icon} size={18} /></span></div>
                     <p className="stat-label">{stat.label}</p>
                     <div className="stat-value-row"><strong className="stat-value">{displayValue}</strong><span className="stat-unit">{stat.unit}</span></div>
                     <p className="stat-footnote">{footnote}</p>

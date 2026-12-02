@@ -458,3 +458,53 @@ html:has(.dispatch-entry), body:has(.dispatch-entry), #root:has(.dispatch-entry)
   .dashboard-three .stat-card { min-width: 0; padding: 9px 5px; }
   .dashboard-three .stat-more { display: none; }
 }
+
+/* The operations workspace shares the dispatch desk palette across its views. */
+.app-shell .main-content { background: var(--entry-paper); color: var(--entry-ink); }
+.app-shell .page-wrap { max-width: 1440px; padding: clamp(16px, 3vw, 40px); }
+.app-shell .page-heading,
+.app-shell .my-trips > h1 {
+  margin: 0 0 18px;
+  padding-top: 16px;
+  border-top: 2px solid var(--entry-ink);
+}
+.app-shell .page-heading { flex-wrap: wrap; gap: 12px; }
+.app-shell .page-heading:has(> h1) { display: block; }
+.app-shell .page-heading h1,
+.app-shell .my-trips > h1 {
+  color: var(--entry-ink);
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+.app-shell .page-heading p:not(.eyebrow),
+.app-shell .my-trips > p { color: var(--entry-muted); line-height: 1.55; }
+.app-shell :is(.panel, .stat-card, .trip-card) {
+  border: 1px solid var(--entry-line);
+  border-radius: 8px;
+  background: white;
+  box-shadow: none;
+}
+.app-shell .panel.my-trips { padding: 0; border: 0; background: transparent; }
+.app-shell .my-trips .trip-card { padding: clamp(16px, 2vw, 24px); }
+.app-shell :is(.panel-heading h2, .external-dispatch-panel h2, .monthly-trips h2) {
+  border-inline-start: 4px solid var(--entry-signal);
+  padding-inline-start: 10px;
+  color: var(--entry-ink);
+  font-size: 21px;
+}
+.app-shell .driver-view-tabs { gap: 4px; padding: 4px; background: white; border: 1px solid var(--entry-line); border-radius: 8px; }
+.app-shell .driver-view-tabs button {
+  flex-direction: row;
+  min-height: 48px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--entry-muted);
+  font-size: 16px;
+}
+.app-shell .driver-view-tabs button[aria-pressed=true] { color: white; background: var(--entry-ink); box-shadow: none; }
+.app-shell .primary-button { background: var(--entry-ink); color: white; }
+.app-shell .trip-bar-track, .app-shell .trip-bar-track i { border-radius: 3px; }
+@media (max-width: 600px) {
+  .app-shell .driver-view-tabs button { flex-direction: column; font-size: 15px; }
+}
