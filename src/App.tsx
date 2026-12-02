@@ -1572,20 +1572,21 @@ function App() {
                 </div>
                 <div className="table-wrap">
                   <table>
-                    <thead><tr><th>예약 정보</th><th>출발지</th><th>목적지</th><th>예약 일시</th><th>상태</th></tr></thead>
+                    <thead><tr><th>예약 정보</th><th>환자명</th><th>출발지</th><th>목적지</th><th>예약 일시</th><th>상태</th></tr></thead>
                     <tbody>
-                      {reservationLoading ? <tr><td colSpan={5}><div className="table-empty"><strong>예약을 불러오고 있습니다…</strong></div></td></tr>
-                        : reservationError ? <tr><td colSpan={5}><div className="table-empty"><strong>{reservationError}</strong><span>DB 테이블이나 RLS 정책은 변경하지 않았습니다.</span></div></td></tr>
+                      {reservationLoading ? <tr><td colSpan={6}><div className="table-empty"><strong>예약을 불러오고 있습니다…</strong></div></td></tr>
+                        : reservationError ? <tr><td colSpan={6}><div className="table-empty"><strong>{reservationError}</strong><span>DB 테이블이나 RLS 정책은 변경하지 않았습니다.</span></div></td></tr>
                           : reservations.length > 0 ? reservations.slice(0, 5).map((reservation) => (
                             <tr className={`reservation-row${reservation.photo_uploaded_at ? ' reservation-has-photo' : ''}`} key={reservation.id}>
                               <td><span className="reservation-id">#{reservation.id.slice(0, 8).toUpperCase()}</span></td>
+                              <td>{patientNameFromNote(reservation.requested_note) || '미등록'}</td>
                               <td className="address-cell">{reservation.departure_address}<details className="reservation-details"><summary>예약 상세 보기</summary><p>{transportSummary(reservation)}</p><p>{reservation.requested_note || '추가 정보가 없습니다.'}</p></details></td>
                               <td className="address-cell">{reservation.destination_address}</td>
                               <td className="date-cell">{formatScheduledAt(reservation.scheduled_at)}</td>
                               <td><span className={`status-pill status-${reservation.status}`}>{statusLabels[reservation.status] ?? reservation.status}</span></td>
                             </tr>
                           ))
-                            : <tr><td colSpan={5}><div className="table-empty"><span className="table-empty-icon"><Icon name="calendar" size={20} /></span><strong>표시할 예약이 없습니다</strong><span>현재 계정에 RLS가 허용한 예약만 이곳에 표시됩니다.</span></div></td></tr>}
+                            : <tr><td colSpan={6}><div className="table-empty"><span className="table-empty-icon"><Icon name="calendar" size={20} /></span><strong>표시할 예약이 없습니다</strong><span>현재 계정에 RLS가 허용한 예약만 이곳에 표시됩니다.</span></div></td></tr>}
                     </tbody>
                   </table>
                 </div>
