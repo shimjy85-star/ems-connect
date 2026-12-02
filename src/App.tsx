@@ -216,7 +216,7 @@ function LoginScreen({
         </a>
         <p className="eyebrow">SECURE OPERATIONS PORTAL</p>
         <h1>{isSignUp ? '가입 신청' : '로그인'}</h1>
-        <p className="login-description">{isSignUp ? '가입 신청 후 관리자가 소속 병원과 권한을 지정하면 이용할 수 있습니다.' : '등록된 EMS CONNECT 계정으로 로그인하세요.'}</p>
+        <p className="login-description">{isSignUp ? '가입 신청 후 관리자가 소속과 권한을 지정하면 이용할 수 있습니다.' : '등록된 EMS CONNECT 계정으로 로그인하세요.'}</p>
         <form className="login-form" onSubmit={isSignUp ? onSignUp : onSubmit}>
           {isSignUp && <>
             <label htmlFor="signup-full-name">이름</label>
@@ -302,6 +302,12 @@ type ApprovalProfile = {
   created_at: string
 }
 
+const approvalRoleLabels: Record<ApprovalProfile['role'], string> = {
+  hospital_staff: '병원 담당자',
+  hospital_admin: '병원 관리자',
+  admin: '관리자',
+}
+
 type HospitalOption = { id: string; name: string }
 
 type HospitalHistoryRow = ReservationRow & { hospital_id: string }
@@ -371,7 +377,7 @@ function AccountGate({
   }, [onRefresh])
 
   const copy = state === 'pending'
-    ? { title: '관리자 승인을 기다리고 있습니다', detail: '가입 신청이 접수되었습니다. 관리자가 소속 병원과 권한을 지정하면 EMS CONNECT를 사용할 수 있습니다. 승인되면 이 화면이 자동으로 바뀝니다.' }
+    ? { title: '관리자 승인을 기다리고 있습니다', detail: '가입 신청이 접수되었습니다. 관리자가 소속과 권한을 지정하면 EMS CONNECT를 사용할 수 있습니다. 승인되면 이 화면이 자동으로 바뀝니다.' }
     : state === 'inactive'
       ? { title: '계정이 비활성 상태입니다', detail: '플랫폼 관리자에게 계정 상태를 확인해 주세요.' }
       : { title: '계정 프로필을 확인할 수 없습니다', detail: 'Supabase 인증 계정에 연결된 profiles 항목이 없습니다. 관리자에게 문의해 주세요.' }
@@ -396,28 +402,28 @@ function AccountGate({
   )
 }
 
-function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
+function ApprovalManagement({ refreshToken, currentUserId }: { refreshToken: number; currentUserId?: string }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [approved, setApproved] = useState<ApprovalProfile[]>([])
   const [hospitalNames, setHospitalNames] = useState<Record<string,string>>({})
   const [profiles, setProfiles] = useState<ApprovalProfile[]>([])
   const [hospitals, setHospitals] = useState<HospitalOption[]>([])
   const [selectedHospitals, setSelectedHospitals] = useState<Record<string, string>>({})
-  const [selectedRoles, setSelectedRoles] = useState<Record<string, 'hospital_admin' | 'hospital_staff'>>({})
+  const [selectedRoles, setSelectedRoles] = useState<Record<string, ApprovalProfile['role']>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState('')
   const [copiedProfileId, setCopiedProfileId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const loadApprovals = useCallback(async (showLoading = true) => {
+  const loadApprovals = useCallback(async (signal?: AbortSignal) => {
     if (!supabase) return
-    if (showLoading) setLoading(true)
     const [profileResult, hospitalResult] = await Promise.all([
       supabase.from('profiles').select('id, full_name, role, hospital_id, is_active, created_at, approved_at')
-        .neq('role', 'admin').order('created_at', { ascending: true }),
-      supabase.from('hospitals').select('id, name, is_active').order('name'),
+        .or('role.neq.admin,approved_at.not.is.null').order('created_at', { ascending: true }),
+      supabase.from('hospitals').select('id, name, is_active, other_member_id').order('name'),
     ])
+    if (signal?.aborted) return
     if (profileResult.error || hospitalResult.error) {
       setError('가입 신청을 불러오지 못했습니다. 관리자 권한과 기존 RLS 설정을 확인해 주세요.')
       setLoading(false)
@@ -425,17 +431,20 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
     }
     setError('')
     const nextProfiles = (profileResult.data ?? []) as ApprovalProfile[]
-    const nextHospitals = (hospitalResult.data ?? []) as HospitalOption[]
-    setApproved(nextProfiles.filter(p => p.hospital_id).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
-    setProfiles(nextProfiles.filter(p => !p.hospital_id && p.is_active))
-    setHospitalNames(Object.fromEntries(nextHospitals.map(h => [h.id,h.name])))
-    setHospitals((hospitalResult.data ?? []).filter(h => h.is_active))
+    setApproved(nextProfiles.filter(p => p.hospital_id || p.approved_at).sort((a,b) => (b.approved_at || '').localeCompare(a.approved_at || '')))
+    setProfiles(nextProfiles.filter(p => !p.hospital_id && !p.approved_at && p.is_active && p.role !== 'admin'))
+    setHospitalNames(Object.fromEntries((hospitalResult.data ?? []).map(h => [h.id, h.other_member_id ? '기타' : h.name])))
+    setHospitals((hospitalResult.data ?? []).filter(h => h.is_active && !h.other_member_id))
     setSelectedHospitals((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? ''])))
     setSelectedRoles((current) => Object.fromEntries(nextProfiles.map((profile) => [profile.id, current[profile.id] ?? 'hospital_staff'])))
     setLoading(false)
   }, [])
 
-  useEffect(() => { void loadApprovals(false) }, [loadApprovals, refreshToken])
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => { if (!controller.signal.aborted) void loadApprovals(controller.signal) })
+    return () => controller.abort()
+  }, [loadApprovals, refreshToken])
 
   const handleCopyProfileId = async (profileId: string) => {
     try {
@@ -448,20 +457,26 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
   }
 
   const cancelApproval = async (profile: ApprovalProfile) => {
-    if (!supabase || busyId || !profile.hospital_id) return
-    if (!window.confirm(`${profile.full_name || '이 회원'}의 가입 승인을 취소할까요? 병원 이용이 중지됩니다.`)) return
+    if (!supabase || busyId || profile.id === currentUserId || (!profile.hospital_id && !profile.approved_at)) return
+    if (!window.confirm(`${profile.full_name || '이 회원'}의 가입 승인을 취소할까요? 계정 이용이 중지됩니다.`)) return
     setBusyId(profile.id)
     setError('')
     setNotice('')
     try {
-      const { data, error } = await supabase.from('profiles')
+      const cancellation = supabase.from('profiles')
         .update({ hospital_id: null, approved_at: null, role: 'hospital_staff', is_active: false })
-        .eq('id', profile.id).eq('hospital_id', profile.hospital_id).eq('role', profile.role)
-        .select('id').maybeSingle()
+        .eq('id', profile.id).eq('role', profile.role)
+      const matchingHospital = profile.hospital_id
+        ? cancellation.eq('hospital_id', profile.hospital_id)
+        : cancellation.is('hospital_id', null)
+      const matchingApproval = profile.approved_at
+        ? matchingHospital.eq('approved_at', profile.approved_at)
+        : matchingHospital.is('approved_at', null)
+      const { data, error } = await matchingApproval.select('id').maybeSingle()
       if (error || !data) throw new Error()
       setApproved(current => current.filter(member => member.id !== profile.id))
       setNotice('가입 승인을 취소했습니다.')
-      await loadApprovals(false)
+      await loadApprovals()
     } catch {
       setError('가입 승인을 취소하지 못했습니다. 새로고침 후 다시 시도해 주세요.')
     } finally {
@@ -470,16 +485,22 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
   }
 
   const handleApprove = async (profile: ApprovalProfile) => {
-    const hospitalId = selectedHospitals[profile.id]
-    if (!supabase || !hospitalId) return
+    const affiliation = selectedHospitals[profile.id]
+    if (!supabase || busyId || !affiliation) return
+    const role = selectedRoles[profile.id] ?? 'hospital_staff'
+    if (role === 'admin' && !window.confirm(`${profile.full_name || '이 회원'}에게 전체 관리자 권한을 부여할까요?`)) return
     setBusyId(profile.id)
     setError('')
     setNotice('')
-    const { data: approvedProfile, error: updateError } = await supabase.from('profiles').update({
-      hospital_id: hospitalId,
-      role: selectedRoles[profile.id] ?? 'hospital_staff',
+    const { data: approvedProfile, error: updateError } = affiliation === 'other'
+      ? await supabase.rpc('approve_other_member', { member_id: profile.id, member_role: role })
+      : await supabase.from('profiles').update({
+      hospital_id: affiliation,
+      approved_at: new Date().toISOString(),
+      role,
       is_active: true,
-    }).eq('id', profile.id).is('hospital_id', null).select('id').maybeSingle()
+    }).eq('id', profile.id).eq('role', profile.role).eq('is_active', true)
+      .is('hospital_id', null).is('approved_at', null).select('id').maybeSingle()
     if (updateError || !approvedProfile) {
       setError('승인하지 못했습니다. 기존 profiles 관리자 정책을 확인해 주세요.')
       setBusyId('')
@@ -493,45 +514,44 @@ function ApprovalManagement({ refreshToken }: { refreshToken: number }) {
   return (
     <>
       <section className="page-heading reservation-page-heading">
-        <div><p className="eyebrow">PLATFORM ADMIN</p><h1>가입 신청 승인</h1><p className="heading-subtitle">병원 정보가 아직 연결되지 않은 계정을 검토합니다.</p></div>
+        <div><p className="eyebrow">PLATFORM ADMIN</p><h1>가입 신청 승인</h1><p className="heading-subtitle">승인 대기 중인 계정의 소속과 권한을 지정합니다.</p></div>
         <button className="form-cancel-button" type="button" onClick={() => void loadApprovals()}>새로고침</button>
       </section>
       <nav aria-label="가입 승인 메뉴">
         <button type="button" className={historyOpen ? 'form-cancel-button' : 'primary-button'} aria-pressed={!historyOpen} onClick={() => setHistoryOpen(false)}>승인 대기 ({profiles.length})</button>
         <button type="button" className={historyOpen ? 'primary-button' : 'form-cancel-button'} aria-pressed={historyOpen} onClick={() => setHistoryOpen(true)}>가입승인 내역 ({approved.length})</button>
       </nav>
-      {!historyOpen && <div className="connection-banner"><span className="connection-indicator" /><div className="connection-copy"><strong>승인 기준</strong><span>기존 스키마에는 별도 승인 상태가 없어 hospital_id가 비어 있는 프로필을 대기 신청으로 표시합니다. 신청자 이메일은 profiles에 저장되지 않습니다.</span></div></div>}
+      {!historyOpen && <div className="connection-banner"><span className="connection-indicator" /><div className="connection-copy"><strong>승인 기준</strong><span>소속 병원이 없으면 기타를 선택하세요. 기타 소속도 승인 후 예약할 수 있습니다.</span></div></div>}
       {notice && <div className="success-banner" role="status"><span>✓</span>{notice}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
       <section className="panel reservation-management-panel approval-panel">
         {loading ? <div className="table-empty"><strong>가입 신청을 불러오고 있습니다…</strong></div>
           : historyOpen ? <div className="approval-list">
               <h2>가입승인 내역</h2>
-              {approved.length === 0 && !error && <p>승인된 병원 회원이 없습니다.</p>}
+              {approved.length === 0 && !error && <p>승인된 회원이 없습니다.</p>}
               {approved.map(p => <article className="approval-card" key={p.id}><div className="approval-person">
                 <strong>{p.full_name || '이름 미등록'}</strong>
-                <span>{hospitalNames[p.hospital_id!] || '병원 정보 없음'} · {p.role === 'hospital_admin' ? '병원 관리자' : '병원 담당자'}</span>
+                <span>{p.hospital_id ? hospitalNames[p.hospital_id] || '소속 정보 없음' : '기타'} · {approvalRoleLabels[p.role]}</span>
                 <span>{p.approved_at ? '승인 일시 ' + new Date(p.approved_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '기존 회원 · 승인 일시 미기록'}</span>
               </div><button type="button" className="form-cancel-button" style={{ marginInlineStart: 'auto', justifySelf: 'end' }}
-                disabled={Boolean(busyId)} onClick={() => void cancelApproval(p)}>가입취소</button></article>)}
+                disabled={Boolean(busyId) || p.id === currentUserId} onClick={() => void cancelApproval(p)}>가입취소</button></article>)}
             </div> : profiles.length === 0 ? <div className="table-empty"><span className="table-empty-icon"><Icon name="history" size={20} /></span><strong>대기 중인 가입 신청이 없습니다</strong><span>가입이 접수되면 여기에 표시됩니다.</span></div>
             : <>
-              {hospitals.length === 0 && <div className="form-info-banner"><span className="connection-indicator" /><span>활성 병원이 없습니다. 병원 정보를 먼저 등록해야 신청을 승인할 수 있습니다.</span></div>}
               <div className="approval-list">
                 {profiles.map((profile) => (
                   <article className="approval-card" key={profile.id}>
                     <div className="approval-person"><strong>{profile.full_name || '이름 미등록'}</strong><span>{profile.is_active ? '승인 대기' : '비활성 계정'} · {new Date(profile.created_at).toLocaleDateString('ko-KR')}</span><div className="approval-id-row"><code>{profile.id}</code><button className="copy-id-button" type="button" onClick={() => void handleCopyProfileId(profile.id)}>{copiedProfileId === profile.id ? '복사됨' : 'UID 복사'}</button></div></div>
                     <div className="approval-controls">
-                      <label><span>병원</span><select value={selectedHospitals[profile.id] ?? ''} onChange={(event) => setSelectedHospitals((current) => ({ ...current, [profile.id]: event.target.value }))} disabled={!hospitals.length}><option value="">병원 선택</option>{hospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}</select></label>
-                      <label><span>권한</span><select value={selectedRoles[profile.id] ?? 'hospital_staff'} onChange={(event) => setSelectedRoles((current) => ({ ...current, [profile.id]: event.target.value as 'hospital_admin' | 'hospital_staff' }))}><option value="hospital_staff">병원 담당자</option><option value="hospital_admin">병원 관리자</option></select></label>
-                      <button className="primary-button" type="button" onClick={() => void handleApprove(profile)} disabled={!hospitals.length || !selectedHospitals[profile.id] || busyId === profile.id}>{busyId === profile.id ? '승인 중…' : '승인'}</button>
+                      <label><span>소속</span><select value={selectedHospitals[profile.id] ?? ''} onChange={(event) => setSelectedHospitals((current) => ({ ...current, [profile.id]: event.target.value }))}><option value="">소속 선택</option>{hospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}<option value="other">기타</option></select></label>
+                      <label><span>권한</span><select value={selectedRoles[profile.id] ?? 'hospital_staff'} onChange={(event) => setSelectedRoles((current) => ({ ...current, [profile.id]: event.target.value as ApprovalProfile['role'] }))}>{Object.entries(approvalRoleLabels).map(([role, label]) => <option key={role} value={role}>{label}</option>)}</select></label>
+                      <button className="primary-button" type="button" onClick={() => void handleApprove(profile)} disabled={!selectedHospitals[profile.id] || Boolean(busyId)}>{busyId === profile.id ? '승인 중…' : '승인'}</button>
                     </div>
                   </article>
                 ))}
               </div>
             </>}
       </section>
-      <p className="role-note">이 화면은 관리자 계정에서만 노출됩니다. 변경은 profiles 행의 병원·역할·활성 상태에만 적용됩니다.</p>
+      <p className="role-note">이 화면은 관리자 계정에서만 노출됩니다. 승인 시 소속, 권한, 승인 일시를 저장합니다.</p>
     </>
   )
 }
@@ -685,13 +705,16 @@ function ReservationForm({
   const [departure, setDeparture] = useState('')
   const [destination, setDestination] = useState('')
   const [guardianPhone, setGuardianPhone] = useState('')
+  const [phoneTouched, setPhoneTouched] = useState(false)
+  const phonePattern = String.raw`[+]?[0-9](?:[ \-]?[0-9]){7,14}`
+  const phoneError = phoneTouched && !new RegExp('^' + phonePattern + '$').test(guardianPhone)
   const [infectionStatus, setInfectionStatus] = useState('확인 필요')
   const [oxygenRequired, setOxygenRequired] = useState(false)
   const [companionRequired, setCompanionRequired] = useState(false)
   const [scheduledAt, setScheduledAt] = useState(() => localDateTimeValue(new Date(Date.now() + 60 * 60_000)))
   const [tripType, setTripType] = useState<TripType>('one_way')
   const [waitingRequired, setWaitingRequired] = useState(false)
-  const [waitingMinutes, setWaitingMinutes] = useState('0')
+  const [waitingMinutes, setWaitingMinutes] = useState('')
   const [requestedNote, setRequestedNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -717,7 +740,7 @@ function ReservationForm({
     const fullRequestNote = [patientDetails, requestedNote.trim() ? `[추가 요청]\n${requestedNote.trim()}` : '']
       .filter(Boolean).join('\n\n')
     try {
-      const { error: insertError } = await supabase.from('reservations').insert({
+      const { error: insertError, status } = await supabase.from('reservations').insert({
         hospital_id: hospitalId,
         requested_by: session.user.id,
         departure_address: departure.trim(),
@@ -730,12 +753,19 @@ function ReservationForm({
         status: 'requested',
       })
       if (insertError) {
-        setError('예약 접수에 실패했습니다. 로그인 계정의 병원 정보와 예약 권한을 확인해 주세요.')
+        if (status === 401 || status === 403 || insertError.code === '42501') {
+          setError('예약 권한을 확인할 수 없습니다. 관리자에게 계정의 소속과 예약 권한을 확인해 주세요.')
+        } else if (!status) {
+          setError('접수 결과를 확인할 수 없습니다. 연결이 복구되면 예약 목록을 확인하고, 기록이 없으면 다시 접수해 주세요.')
+        } else {
+          setError('예약을 접수하지 못했습니다. 입력 내용은 유지됩니다. 잠시 후 다시 시도해 주세요.')
+        }
         return
       }
       setPatientName('')
       setDeparture('')
       setDestination('')
+      setPhoneTouched(false)
       setGuardianPhone('')
       setInfectionStatus('확인 필요')
       setOxygenRequired(false)
@@ -743,11 +773,11 @@ function ReservationForm({
       setScheduledAt(localDateTimeValue(new Date(Date.now() + 60 * 60_000)))
       setTripType('one_way')
       setWaitingRequired(false)
-      setWaitingMinutes('0')
+      setWaitingMinutes('')
       setRequestedNote('')
       onCreated()
     } catch {
-      setError('Supabase에 연결하지 못했습니다. 연결 설정을 확인해 주세요.')
+      setError('접수 결과를 확인할 수 없습니다. 연결이 복구되면 예약 목록을 확인하고, 기록이 없으면 다시 접수해 주세요.')
     } finally {
       setBusy(false)
     }
@@ -764,7 +794,9 @@ function ReservationForm({
       <form className="reservation-form" onSubmit={handleSubmit}>
         <div className="form-grid">
           <label className="form-field"><span>환자명 <b>필수</b></span><input value={patientName} onChange={(event) => setPatientName(event.target.value)} autoComplete="off" maxLength={100} placeholder="환자 이름" required /></label>
-          <label className="form-field"><span>보호자 연락처 <b>필수</b></span><input type="tel" autoComplete="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} maxLength={30} placeholder="010-0000-0000" required /></label>
+          <label className="form-field"><span>보호자 연락처 <b>필수</b></span><input type="tel" autoComplete="off" pattern={phonePattern} onBlur={() => setPhoneTouched(true)} onInvalid={() => setPhoneTouched(true)} aria-invalid={phoneError} aria-describedby={phoneError ? 'guardian-phone-error' : undefined} value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} maxLength={30} placeholder="010-0000-0000" required />
+            {phoneError && <small id="guardian-phone-error" role="alert" className="form-error">연락처 숫자 8~15자리를 입력해 주세요. 공백과 하이픈, 앞자리 +를 사용할 수 있습니다.</small>}
+          </label>
           <label className="form-field"><span>출발지 <b>필수</b></span><input value={departure} onChange={(event) => setDeparture(event.target.value)} maxLength={300} placeholder="예: 서울시 ○○구 ○○로 00, ○○병원" required /></label>
           <label className="form-field"><span>목적지 <b>필수</b></span><input value={destination} onChange={(event) => setDestination(event.target.value)} maxLength={300} placeholder="예: 서울시 ○○구 ○○로 00, ○○병원" required /></label>
           <label className="form-field"><span>출발 시각 <b>필수</b></span><input type="datetime-local" min={minDateTime} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} required /></label>
@@ -776,7 +808,10 @@ function ReservationForm({
             <span>현장 대기</span>
             <label className="checkbox-line"><input type="checkbox" checked={waitingRequired} onChange={(event) => setWaitingRequired(event.target.checked)} /><span>현장 대기가 필요합니다</span></label>
           </div>
-          {waitingRequired && <label className="form-field"><span>대기 시간 (분)</span><input type="number" min="0" max="1440" step="15" value={waitingMinutes} onChange={(event) => setWaitingMinutes(event.target.value)} required /></label>}
+          {waitingRequired && <label className="form-field"><span>대기 시간 (분)</span><select value={waitingMinutes} onChange={(event) => setWaitingMinutes(event.target.value)} required>
+            <option value="">대기 시간 선택</option>
+            {Array.from({ length: 96 }, (_, i) => (i + 1) * 15).map(minutes => <option key={minutes} value={minutes}>{minutes}분</option>)}
+          </select></label>}
           <label className="form-field note-field"><span>추가 요청 메모 <small>선택</small></span><textarea value={requestedNote} onChange={(event) => setRequestedNote(event.target.value)} rows={3} maxLength={300} placeholder="운행 담당자에게 전달할 내용을 입력하세요." /></label>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -789,7 +824,7 @@ function ReservationForm({
 function ReservationManagement({
   session,
   profileRole,
-  hospitalId,
+  hospitalId, otherAffiliation,
   reservations,
   loading,
   error,
@@ -801,6 +836,7 @@ function ReservationManagement({
 }: {
   session: Session | null
   profileRole: string
+  otherAffiliation: boolean
   hospitalId: string | null
   reservations: ReservationRow[]
   loading: boolean
@@ -815,7 +851,7 @@ function ReservationManagement({
   const [statusFilter, setStatusFilter] = useState('all')
   const [photoFilter, setPhotoFilter] = useState('all')
   const [notice, setNotice] = useState('')
-  const canRequest = profileRole === 'hospital_staff' || profileRole === 'hospital_admin'
+  const canRequest = otherAffiliation || profileRole === 'hospital_staff' || profileRole === 'hospital_admin'
   const canViewForm = !supabaseConfigured || canRequest
   const filteredReservations = reservations.filter((reservation) => {
     if (profileRole === 'admin' && reservation.status === 'external_dispatch') return false
@@ -1056,6 +1092,7 @@ function App() {
   const dashboardIsAdmin = profileRole === 'admin'
   const activePage = dashboardIsAdmin ? adminActivePage : '예약 관리'
   const setActivePage = setAdminActivePage
+  const [otherAffiliation, setOtherAffiliation] = useState(false)
   const [profileHospitalId, setProfileHospitalId] = useState<string | null>(null)
   const [profileState, setProfileState] = useState<'loading' | 'ready' | 'pending' | 'inactive' | 'missing'>('loading')
   const [reservations, setReservations] = useState<ReservationRow[]>([])
@@ -1130,7 +1167,7 @@ function App() {
       setReservationError('')
 
       const { data: profile, error: profileError } = await client.from('profiles')
-        .select('full_name, role, hospital_id, is_active').eq('id', session.user.id).maybeSingle()
+        .select('full_name, role, hospital_id, is_active, approved_at').eq('id', session.user.id).maybeSingle()
 
       if (!active) return
       if (profileError || !profile) {
@@ -1145,6 +1182,11 @@ function App() {
       if (profile?.full_name) setProfileName(profile.full_name)
       if (profile?.role) setProfileRole(profile.role)
       setProfileHospitalId(profile?.hospital_id ?? null)
+      if (profile.role === 'admin' && profile.hospital_id) {
+        const { data } = await client.from('hospitals').select('other_member_id').eq('id', profile.hospital_id).maybeSingle()
+        if (!active) return
+        setOtherAffiliation(data?.other_member_id === session.user.id)
+      } else setOtherAffiliation(false)
 
       if (!profile.is_active) {
         setProfileState('inactive')
@@ -1155,7 +1197,7 @@ function App() {
         setReservationLoading(false)
         return
       }
-      if (profile.role !== 'admin' && !profile.hospital_id) {
+      if (profile.role !== 'admin' && !profile.hospital_id && !profile.approved_at) {
         setProfileState('pending')
         setReservations([])
         setNextReservation(null)
@@ -1475,7 +1517,7 @@ function App() {
           ) : activePage === '타차량배차' && profileRole === 'admin' ? (
             <ExternalDispatch refreshToken={refreshKey} />
           ) : activePage === '가입 승인' && profileRole === 'admin' ? (
-            <ApprovalManagement refreshToken={refreshKey} />
+            <ApprovalManagement refreshToken={refreshKey} currentUserId={session?.user.id} />
           ) : activePage === '대시보드' && dashboardIsAdmin ? (
             <>
               <section className="page-heading">
@@ -1518,7 +1560,7 @@ function App() {
               <div className="content-grid">
                 <section className="panel dashboard-workflow-panel">
                   <div className="panel-heading">
-                    <div><h2>{dashboardIsAdmin ? '가입 신청 승인' : '이송 예약 진행 순서'}</h2><p>{dashboardIsAdmin ? '병원 직원의 가입 신청을 검토합니다.' : '신청한 이송 요청의 진행 상태를 확인하세요.'}</p></div>
+                    <div><h2>{dashboardIsAdmin ? '가입 신청 승인' : '이송 예약 진행 순서'}</h2><p>{dashboardIsAdmin ? '회원의 가입 신청을 검토합니다.' : '신청한 이송 요청의 진행 상태를 확인하세요.'}</p></div>
                   </div>
                   <ol className="workflow-steps">
                     {dashboardIsAdmin ? <>
@@ -1586,7 +1628,7 @@ function App() {
             <ReservationManagement
               session={session}
               profileRole={profileRole}
-              hospitalId={profileHospitalId}
+              hospitalId={profileHospitalId} otherAffiliation={otherAffiliation}
               reservations={reservations}
               loading={reservationLoading}
               error={reservationError}

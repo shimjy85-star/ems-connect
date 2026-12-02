@@ -111,9 +111,11 @@ export function BossDispatch({ onSignOut }: { onSignOut: () => void }) {
     catch { setInstallNotice('브라우저 메뉴에서 홈 화면에 추가를 선택해 주세요.') }
   }
   const expired = (r: Row) => now >= new Date(r.created_at).getTime() + 86400000
-  return <main className="boss-screen"><header className="boss-header"><div><small>EMS CONNECT</small><h1>사장님 배차</h1></div><button onClick={() => void install()}>휴대폰에 설치</button></header>
+  return <main className="boss-screen boss-dispatch-screen"><header className="boss-header"><div><small>EMS CONNECT</small><h1>사장님 배차</h1></div><button onClick={() => void install()}>휴대폰에 설치</button></header>
     {installNotice && <p className="boss-message" role="status">{installNotice}</p>}
-    <div className="boss-toolbar"><strong>배차할 예약 {rows.filter(r => !expired(r)).length}건</strong><button disabled={busy} onClick={() => setRefresh(v => v + 1)}>새로고침</button></div>
+    <div className="boss-workspace">
+    <section className="boss-pending" aria-labelledby="boss-pending-title">
+    <div className="boss-toolbar"><h2 id="boss-pending-title">배차할 예약 {rows.filter(r => !expired(r)).length}건</h2><button disabled={busy} onClick={() => setRefresh(v => v + 1)}>새로고침</button></div>
     <p className="boss-updated">{lastUpdate ? `마지막 확인 ${lastUpdate} · 자동으로 새 예약을 확인합니다.` : '예약을 확인하고 있습니다.'}</p>
     {result && <p className="boss-success" role="status">✓ {result}</p>}
     {error && <p className="boss-error" role="alert">{error}</p>}
@@ -140,7 +142,9 @@ export function BossDispatch({ onSignOut }: { onSignOut: () => void }) {
           }}>출발 시간 조정</button>
           <div className="boss-choices"><button className="boss-primary" disabled={!!error} onClick={() => { setSelected({ row: r, choice: '9090' }); setResult('') }}>9090 배차</button><button className="boss-external" disabled={!!error} onClick={() => { setSelected({ row: r, choice: 'external_dispatch' }); setResult('') }}>타차량 배차</button><button className="boss-cancel" disabled={!!error} onClick={() => { setSelected({ row: r, choice: 'cancelled' }); setResult('') }}>예약 취소</button></div>
         </>}</article>)}
+    </section>
     <BossTodayDispatch hospitals={hospitals} refreshToken={refresh} />
+    </div>
     <footer className="boss-footer"><a href="/">관리자 전체 화면</a><button disabled={busy} onClick={onSignOut}>로그아웃</button></footer>
   </main>
 }

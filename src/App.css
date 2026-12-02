@@ -390,3 +390,12 @@ td { border-top: 1px solid #edf0f3; }
 @media(max-width:850px){ .sidebar { width: 100px; padding: 16px 8px; }.main-content { margin-left: 100px; }.sidebar .sidebar-nav { grid-template-columns: minmax(0,1fr); }.sidebar .nav-item { font-size: 14px; min-height: 86px; }.sidebar .nav-label { font-size: 14px; }.sidebar .user-card { flex-wrap: wrap; }.breadcrumb { font-size: 14px; overflow-wrap: anywhere; } }
 @media(max-width:600px){ .topbar { padding-left: 10px; padding-right: 10px; }.topbar-actions { gap: 6px; }.top-avatar { display: none; }.topbar .icon-button { width: 60px; }.breadcrumb { min-width: 0; flex-wrap: wrap; }.driver-mode .sidebar { display: none; }.driver-mode .main-content { margin-left: 0; }.driver-view-tabs { flex-wrap: nowrap; }.driver-view-tabs button { min-width: 0; flex: 1 1 0; font-size: 16px; }.driver-view-tabs button span { overflow-wrap: anywhere; } }
 @media(max-width:600px){ .topbar .sidebar-toggle { width: 86px; }.app-shell:not(.driver-mode) .breadcrumb { display: none; }.driver-mode .sidebar-toggle { display: none; }.topbar-left { gap: 8px; } }
+
+@media (max-width: 720px) {
+  .reservation-form .form-field { font-size: 14px; }
+  .reservation-form .form-field :is(input:not([type=checkbox]), select, textarea) { font-size: 16px; min-height: 44px; }
+  .reservation-form .checkbox-line, .reservation-form .primary-button { min-height: 44px; font-size: 16px; }
+  .reservation-form .form-error { font-size: 14px; }
+  .reservation-form .form-field > span :is(b, small), .reservation-form .form-footer p { font-size: 12px; }
+  .reservation-form ::placeholder { color: #657381; }
+}
