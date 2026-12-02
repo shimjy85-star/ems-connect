@@ -208,13 +208,13 @@ function LoginScreen({
   const [isSignUp, setIsSignUp] = useState(false)
 
   return (
-    <main className="login-screen">
-      <section className="login-card">
-        <a className="login-brand" href="#login">
-          <span className="brand-mark"><Icon name="ambulance" size={22} /></span>
-          <span className="brand-copy"><strong>EMS CONNECT</strong><small>응급 이송 통합 관리</small></span>
-        </a>
-        <p className="eyebrow">SECURE OPERATIONS PORTAL</p>
+    <main className="login-screen dispatch-entry">
+      <div className="entry-layout">
+        <header className="entry-identity">
+          <strong>EMS CONNECT</strong>
+          <p>응급 이송<br /> 예약과 배차</p>
+        </header>
+        <section className="login-card">
         <h1>{isSignUp ? '가입 신청' : '로그인'}</h1>
         <p className="login-description">{isSignUp ? '가입 신청 후 관리자가 소속과 권한을 지정하면 이용할 수 있습니다.' : '등록된 EMS CONNECT 계정으로 로그인하세요.'}</p>
         <form className="login-form" onSubmit={isSignUp ? onSignUp : onSubmit}>
@@ -232,9 +232,8 @@ function LoginScreen({
         </form>
         {!isSignUp && <button className="login-mode-button password-reset-link" type="button" onClick={onRequestPasswordReset}>비밀번호를 잊으셨나요?</button>}
         <button className="login-mode-button" type="button" onClick={() => setIsSignUp((value) => !value)}>{isSignUp ? '이미 계정이 있나요? 로그인' : '처음 이용하시나요? 가입 신청'}</button>
-        <p className="login-security"><span className="security-dot" />로그인한 계정에 허용된 데이터만 표시됩니다.</p>
-      </section>
-      <p className="login-footer">EMS CONNECT <span>·</span> 응급 이송 운영 플랫폼</p>
+        </section>
+      </div>
     </main>
   )
 }
