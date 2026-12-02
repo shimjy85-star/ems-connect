@@ -16,3 +16,11 @@ button { font: inherit; }
 button:focus-visible, a:focus-visible { outline: 3px solid #f1a17d; outline-offset: 2px; }
 ::selection { color: #142336; background: #ffd9c7; }
 #root { min-height: 100vh; }
+
+:root {
+  --entry-paper: #f7f6f1;
+  --entry-ink: #183332;
+  --entry-muted: #526260;
+  --entry-line: #737f79;
+  --entry-signal: #bb502b;
+}

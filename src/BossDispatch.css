@@ -67,3 +67,13 @@
   .boss-pending .boss-time { margin-block: 8px; }
   .boss-pending .boss-confirm :is(select, input) { display: block; min-height: 44px; font: inherit; width: 100%; }
 }
+
+.boss-app:has(.boss-dispatch-screen) { background: var(--entry-paper); }
+.boss-dispatch-screen { color: var(--entry-ink); }
+.boss-dispatch-screen .boss-header { border-top: 2px solid var(--entry-ink); padding-top: 18px; }
+.boss-header small { border-left: 5px solid var(--entry-signal); padding-left: 9px; font-weight: 700; }
+.boss-dispatch-screen :is(.boss-card,.boss-history-card) { border-radius: 6px; }
+.boss-dispatch-screen :is(.boss-time,.boss-history-top time) { color: var(--entry-ink); font-variant-numeric: tabular-nums; }
+.boss-dispatch-screen .boss-primary { background: var(--entry-ink); border-color: var(--entry-ink); }
+.boss-dispatch-screen .boss-confirm { border-color: var(--entry-ink); }
+.boss-dispatch-screen .boss-updated { color: var(--entry-muted); }

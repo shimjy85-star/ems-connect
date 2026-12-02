@@ -787,7 +787,7 @@ function ReservationForm({
   return (
     <section className="panel reservation-form-panel">
       <div className="panel-heading form-panel-heading">
-        <div><p className="eyebrow">NEW TRANSPORT REQUEST</p><h2>신규 이송 예약</h2><p>환자 및 이송 정보를 입력해 예약 요청을 접수합니다.</p></div>
+        <div><h2>신규 이송 예약</h2><p>환자 및 이송 정보를 입력해 예약 요청을 접수합니다.</p></div>
       </div>
       {!canSubmit && <div className="form-info-banner"><span className="connection-indicator" /><span>{!supabase ? '미리보기 화면입니다. Supabase 설정과 병원 담당자 로그인을 완료한 뒤 접수할 수 있습니다.' : !session ? '병원 직원 계정으로 로그인해야 접수할 수 있습니다.' : !canSubmitRequest ? '관리자 미리보기입니다. 실제 예약 접수는 병원 담당자 계정에서 할 수 있습니다.' : '로그인 계정에 연결된 병원 프로필이 필요합니다.'}</span></div>}
       <form className="reservation-form" onSubmit={handleSubmit}>
@@ -862,7 +862,7 @@ function ReservationManagement({
   return (
     <>
       <section className="page-heading reservation-page-heading">
-        <div><p className="eyebrow">HOSPITAL WORKSPACE</p><h1>이송 예약 관리</h1><p className="heading-subtitle">이송 예약 현황과 배차 상태를 확인합니다.</p></div>
+        <div><h1>이송 예약 관리</h1><p className="heading-subtitle">이송 예약 현황과 배차 상태를 확인합니다.</p></div>
       </section>
 
       {!supabaseConfigured && <div className="connection-banner" role="status"><span className="connection-indicator" /><div className="connection-copy"><strong>화면 미리보기</strong><span>실제 예약 정보 없이 병원 직원 화면을 미리 볼 수 있습니다. DB 연결 후 권한에 맞는 예약만 표시됩니다.</span></div></div>}
@@ -872,10 +872,10 @@ function ReservationManagement({
         {canViewForm && <ReservationForm session={session} hospitalId={hospitalId} canSubmitRequest={canRequest} onCreated={() => { setNotice('예약 요청이 접수되었습니다.'); onRefresh() }} />}
         <section className="panel reservation-management-panel">
         <div className="management-toolbar">
-          <div><h2>예약 목록</h2><p>{loading ? '불러오는 중…' : `${reservations.filter(r => profileRole !== 'admin' || r.status !== 'external_dispatch').length}건 표시 · 현재 계정에 허용된 예약`}</p></div>
+          <div><h2>예약 목록</h2><p>{loading ? '불러오는 중…' : `${filteredReservations.length}건 표시`}</p></div>
           <div className="reservation-filters">
             <select aria-label="사진 첨부 필터" value={photoFilter} onChange={e=>setPhotoFilter(e.target.value)}><option value="all">사진 전체</option><option value="with">사진 있는 건</option><option value="without">사진 없는 건</option></select>
-            <label className="search-field"><Icon name="search" size={16} /><input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="주소 또는 예약 번호 검색" /></label>
+            <label className="search-field"><Icon name="search" size={16} /><input value={searchText} onChange={(event) => setSearchText(event.target.value)} aria-label="예약 검색" placeholder="환자명, 주소, 예약 번호" /></label>
             <select aria-label="예약 상태 필터" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">전체 상태</option>{Object.entries(statusLabels).filter(([value]) => value !== 'approval_pending' && (profileRole !== 'admin' || value !== 'external_dispatch')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           </div>
         </div>
@@ -886,7 +886,7 @@ function ReservationManagement({
               {loading ? <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><strong>예약 목록을 불러오고 있습니다…</strong></div></td></tr>
                 : error ? <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><strong>{error}</strong><span>예약 조회 권한과 연결 상태를 확인해 주세요.</span></div></td></tr>
                   : filteredReservations.length ? filteredReservations.map((reservation) => <tr className={`reservation-row${reservation.photo_uploaded_at ? ' reservation-has-photo' : ''}`} key={reservation.id}><td><span className="reservation-id">#{reservation.id.slice(0, 8).toUpperCase()}</span>{patientNameFromNote(reservation.requested_note) && <span className="reservation-patient-name">{patientNameFromNote(reservation.requested_note)}</span>}</td><td className="date-cell">{formatScheduledAt(reservation.scheduled_at)}</td><td className="address-cell">{reservation.departure_address}<details className="reservation-details"><summary>예약 상세 · 운행 상태 · 수정/취소</summary><TripProgress reservation={reservation} /><p>{transportSummary(reservation)}</p><p>{reservation.requested_note || '추가 정보가 없습니다.'}</p><ReservationChanges reservation={reservation} admin={profileRole === 'admin'} onChanged={onRefresh} /></details></td><td className="address-cell">{reservation.destination_address}</td><td><span className={`status-pill status-${reservation.status}`}>{statusLabels[reservation.status] ?? reservation.status}</span>{profileRole !== 'admin' && reservation.status === 'in_progress' && reservation.trip_phase === 'transporting' && <HospitalGps key={reservation.id} id={reservation.id} />}</td><td><TripPhoto id={reservation.id} photoAvailable={!!reservation.photo_uploaded_at} /></td>{profileRole === 'admin' && <td className="admin-action-cell"><DispatchActions reservation={reservation} onChanged={onRefresh} /></td>}</tr>)
-                    : <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><span className="table-empty-icon"><Icon name="calendar" size={20} /></span><strong>{searchText || statusFilter !== 'all' ? '검색 조건에 맞는 예약이 없습니다' : '접수된 예약이 없습니다'}</strong><span>예약 요청을 접수하면 이 목록에서 진행 상태를 확인할 수 있습니다.</span></div></td></tr>}
+                    : <tr><td colSpan={profileRole === 'admin' ? 7 : 6}><div className="table-empty"><span className="table-empty-icon"><Icon name="calendar" size={20} /></span><strong>{searchText || statusFilter !== 'all' || photoFilter !== 'all' ? '검색 조건에 맞는 예약이 없습니다' : '접수된 예약이 없습니다'}</strong><span>예약 요청을 접수하면 이 목록에서 진행 상태를 확인할 수 있습니다.</span></div></td></tr>}
             </tbody>
           </table>
         </div>

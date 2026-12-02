@@ -402,11 +402,6 @@ td { border-top: 1px solid #edf0f3; }
 
 /* Hallmark: dispatch desk — ink, paper and the service's orange identification stripe. */
 .dispatch-entry {
-  --entry-paper: #f7f6f1;
-  --entry-ink: #183332;
-  --entry-muted: #526260;
-  --entry-line: #737f79;
-  --entry-signal: #bb502b;
   background: var(--entry-paper);
   color: var(--entry-ink);
 }
@@ -430,3 +425,20 @@ td { border-top: 1px solid #edf0f3; }
   .entry-identity br::after { content: ' '; }
 }
 html:has(.dispatch-entry), body:has(.dispatch-entry), #root:has(.dispatch-entry) { min-width: 0; overflow-x: clip; }
+
+.page-wrap:has(.reservation-workspace-grid) { background: var(--entry-paper); color: var(--entry-ink); }
+.page-heading:has(+ .reservation-workspace-grid), .page-wrap:has(.reservation-workspace-grid) .reservation-page-heading {
+  border-top: 2px solid var(--entry-ink); padding-top: 18px;
+}
+.reservation-workspace-grid .panel { box-shadow: none; border-radius: 6px; }
+.reservation-workspace-grid :is(.form-panel-heading h2, .management-toolbar h2) {
+  border-left: 4px solid var(--entry-signal); padding-left: 10px; color: var(--entry-ink); font-size: 21px;
+}
+.reservation-workspace-grid .management-toolbar { flex-wrap: wrap; }
+.reservation-workspace-grid .reservation-filters { flex-wrap: wrap; max-width: 100%; }
+.reservation-workspace-grid .reservation-filters :is(input,select) { font-size: 16px; }
+.reservation-workspace-grid .reservation-filters :is(.search-field,select) { min-height: 44px; border-color: var(--entry-line); }
+.reservation-workspace-grid .management-table th { color: var(--entry-ink); background: var(--entry-paper); font-size: 14px; }
+.reservation-workspace-grid .management-table td { font-size: 14px; }
+.reservation-workspace-grid .primary-button { background: var(--entry-ink); }
+.reservation-workspace-grid .table-wrap { max-width: 100%; overflow-x: auto; }
